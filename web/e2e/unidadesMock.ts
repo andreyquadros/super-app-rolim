@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, waitForSettled } from "./helpers";
 
 // Serviços simulados do cadastro de unidade: o teste nunca consulta o ViaCEP
 // nem o Nominatim de verdade (regra de uso do Nominatim) e conta os pedidos.
@@ -25,6 +25,8 @@ const TILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQV
 
 export interface Calls {
   cep: string[];
+  /** CEPs que o simulador já respondeu (com atraso ou não) */
+  cepAnswered: string[];
   search: Array<{ street: string; params: URLSearchParams; at: number }>;
   /** Pedidos de busca que o simulador já terminou de atender (com atraso ou não) */
   answered: string[];
@@ -61,12 +63,13 @@ function lookup(street: string): object[] {
 }
 
 export async function mockServices(page: Page, options: MockOptions = {}): Promise<Calls> {
-  const calls: Calls = { cep: [], search: [], answered: [], reverse: 0, reverseAnswered: 0 };
+  const calls: Calls = { cep: [], cepAnswered: [], search: [], answered: [], reverse: 0, reverseAnswered: 0 };
   await page.route("https://viacep.com.br/**", async (route) => {
     const digits = /\/ws\/(\d{8})\//.exec(route.request().url())?.[1] ?? "";
     calls.cep.push(digits);
     if (options.cepDelay) await wait(options.cepDelay);
     await route.fulfill({ json: VIACEP[digits] ?? { erro: "true" } }).catch(() => undefined);
+    calls.cepAnswered.push(digits);
   });
   await page.route("https://nominatim.openstreetmap.org/**", async (route) => {
     const url = new URL(route.request().url());
@@ -135,4 +138,81 @@ export const opacityOf = (locator: Locator) => locator.evaluate((el) => getCompu
 /** Deixa a página processar o que já chegou (duas pinturas). */
 export async function letPageSettle(page: Page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+/** Duração de um clique comum */
+export const CLICK_MS = 150;
+/** O botão apertado desce 1 px (:active do Mantine): mais que isso é a tela andando */
+export const PRESSED_NUDGE_PX = 1;
+export const OFFER = "Levar o marcador para este endereço";
+export const KEPT_MANUAL = "Achamos o endereço no mapa, mas o marcador continua onde você colocou.";
+export const CONFIRM_SAVE = "Confira o marcador e toque em Salvar de novo.";
+/**
+ * O tempo de olhar o marcador antes do segundo Salvar. Um toque antes de 800 ms
+ * (CONFIRM_LOOK_MS, useBuildingForm.ts) é o segundo de um toque duplo e não grava.
+ */
+export const LOOK_MS = 1000;
+/** O tempo de ler a oferta antes de tocar nela: nos primeiros 500 ms (OFFER_ARM_MS, MapStatus.tsx) o toque não vale */
+export const OFFER_READ_MS = 600;
+
+export type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+/** Fração da caixa (0,25 × 0,4: longe dos botões de zoom e da oferta "Levar o marcador…") */
+export interface Spot {
+  x: number;
+  y: number;
+}
+export const MAP_SPOT: Spot = { x: 0.25, y: 0.4 };
+
+/** Aperta o mouse no elemento (fração da caixa), confere `whilePressed` com a caixa de antes e solta. */
+export async function holdClick(page: Page, target: Locator, whilePressed: (before: Box) => Promise<void>, at: Spot = { x: 0.5, y: 0.5 }) {
+  await target.scrollIntoViewIfNeeded();
+  const before = (await target.boundingBox())!;
+  await page.mouse.move(before.x + before.width * at.x, before.y + before.height * at.y);
+  await page.mouse.down();
+  await whilePressed(before);
+  await page.waitForTimeout(CLICK_MS);
+  await page.mouse.up();
+}
+
+/**
+ * Dedo de verdade no elemento (toque do CDP, só no Chromium): o `tap` do
+ * Playwright solta na hora e não deixa a resposta chegar com o dedo na tela.
+ */
+export async function holdFinger(page: Page, target: Locator, whilePressed: (before: Box) => Promise<void>, at: Spot = { x: 0.5, y: 0.5 }) {
+  await target.scrollIntoViewIfNeeded();
+  const before = (await target.boundingBox())!;
+  const point = { x: before.x + before.width * at.x, y: before.y + before.height * at.y };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await whilePressed(before);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/** O marcador como a tela o mostra */
+export async function pinOf(drawer: Locator) {
+  const element = map(drawer);
+  return { lat: await element.getAttribute("data-lat"), lng: await element.getAttribute("data-lng"), source: await element.getAttribute("data-source") };
+}
+
+/** O transform do painel do Leaflet: muda quando o mapa anda ou aproxima */
+export const mapView = (drawer: Locator) => drawer.locator(".leaflet-map-pane").evaluate((el) => (el as HTMLElement).style.transform);
+
+/**
+ * Controle: fecha a gaveta, abre outra e marca no mesmo lugar de um mapa que
+ * ninguém moveu (o mesmo centro e zoom do começo). Devolve esse ponto.
+ */
+export async function controlPin(page: Page, drawer: Locator, at: Spot, how: "mouse" | "finger") {
+  await drawer.getByRole("button", { name: "Cancelar" }).click();
+  await expect(drawer).toBeHidden();
+  await page.getByRole("button", { name: "Nova unidade" }).click();
+  const fresh = page.getByRole("dialog", { name: "Nova unidade" });
+  await expect(status(fresh)).toHaveText("Digite o endereço ou toque no mapa para marcar a porta da unidade.");
+  // A gaveta desliza ao abrir: o clique no meio do deslize não cai no mapa
+  await waitForSettled(page);
+  const container = fresh.locator(".leaflet-container");
+  if (how === "mouse") await holdClick(page, container, async () => undefined, at);
+  else await holdFinger(page, container, async () => undefined, at);
+  await expect(map(fresh)).toHaveAttribute("data-source", "manual");
+  return pinOf(fresh);
 }

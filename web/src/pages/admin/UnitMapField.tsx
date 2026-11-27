@@ -6,7 +6,7 @@ import type { LatLng } from "@/domain/geo";
 import type { GeolocationFix } from "@/hooks/useGeolocation";
 import { reveal } from "@/lib/reveal";
 import classes from "./BuildingAddress.module.css";
-import { MapStatus } from "./MapStatus";
+import { MapOffer, MapStatus, OFFER_ARM_MS } from "./MapStatus";
 import type { PinSource } from "./addressLocator";
 import type { AddressLocator } from "./useAddressLocator";
 import { useMyLocation } from "./useMyLocation";
@@ -79,6 +79,23 @@ function useShowMovedPin(map: { current: HTMLElement | null }, point: LatLng | n
 }
 
 /**
+ * O segundo clique de um duplo clique no "Levar o marcador…" cai no mapa (o
+ * botão some no primeiro): não marca ali, a uns 100 m do endereço escolhido.
+ */
+function useTakenOffer(onPick: (point: LatLng) => void, onTaken: () => void) {
+  const takenAt = useRef(Number.NEGATIVE_INFINITY);
+  return {
+    pick: (point: LatLng) => {
+      if (performance.now() - takenAt.current >= OFFER_ARM_MS) onPick(point);
+    },
+    taken: () => {
+      takenAt.current = performance.now();
+      onTaken();
+    },
+  };
+}
+
+/**
  * Mapa da unidade: o marcador segue o endereço digitado, o GPS ou o toque.
  * A linha do mapa conta o que aconteceu (sem vermelho) e fica acima dele,
  * perto dos campos; o erro em vermelho só aparece ao salvar.
@@ -88,16 +105,16 @@ export function UnitMapField({ point, locator, onPick, onGpsFix, error }: UnitMa
   const keysId = useId();
   const errorId = useId();
   const mapRef = useRef<HTMLDivElement>(null);
-  const gps = useMyLocation(point, onGpsFix);
+  const gps = useMyLocation(point, onGpsFix, locator);
   useShowMovedPin(mapRef, point, locator.state.source);
   // O botão some depois do toque: o foco vai para o mapa, onde o marcador chegou
-  const focusMap = () => mapRef.current?.querySelector<HTMLElement>(".leaflet-container")?.focus({ preventScroll: true });
+  const offer = useTakenOffer(onPick, () => mapRef.current?.querySelector<HTMLElement>(".leaflet-container")?.focus({ preventScroll: true }));
 
   return (
     // data-map-field: o Salvar traz este bloco à vista quando o marcador chega durante a espera
     <div role="group" aria-labelledby={labelId} className={classes.mapGroup} data-map-field>
       <MyLocation labelId={labelId} gps={gps} />
-      <MapStatus locator={locator} onOfferTaken={focusMap} />
+      <MapStatus locator={locator} />
       <div
         ref={mapRef}
         className={classes.map}
@@ -108,11 +125,13 @@ export function UnitMapField({ point, locator, onPick, onGpsFix, error }: UnitMa
         // O Salvar com o ponto faltando leva o foco ao mapa
         data-invalid={error ? "" : undefined}
       >
+        {/* Antes do mapa na ordem do Tab, como a frase que ela completa */}
+        <MapOffer locator={locator} onOfferTaken={offer.taken} />
         {/* Mira e dica só com o teclado no mapa (Enter marca o centro); o toque marca onde tocou */}
         <AimedPicker
           aim="keyboard"
           value={point}
-          onChange={onPick}
+          onChange={offer.pick}
           height={MAP_HEIGHT}
           label="Mapa da localização da unidade"
           describedBy={error ? `${errorId} ${keysId}` : keysId}

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { chooseStreetType, CURITIBA_LAT, map, mockServices, NORTE_SUL_LAT, openNewUnit, status, streetType, tapMap } from "./unidadesMock";
+import { chooseStreetType, CURITIBA_LAT, LOOK_MS, map, mockServices, NORTE_SUL_LAT, openNewUnit, status, streetType, tapMap } from "./unidadesMock";
 
 // Endereço escrito inteiro no Logradouro (o hábito do print da prefeitura) e
 // rua achada com nome só parecido. Serviços simulados (unidadesMock.ts).
@@ -34,6 +34,8 @@ test("o endereço inteiro do print colado no Logradouro: cada pedaço no seu cam
 
   // O aviso do CEP não impede de salvar; a linha salva não tem cidade nem CEP
   await drawer.getByLabel("Ativa (aparece no app)").uncheck();
+  // Ela olha o marcador que a busca pôs (um Salvar logo depois pararia para conferir)
+  await page.waitForTimeout(LOOK_MS);
   await drawer.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Unidade salva.")).toBeVisible();
   await expect(page.locator("li, tr").filter({ hasText: name })).toContainText("Avenida Curitiba, 4447 · Centro");
@@ -133,6 +135,8 @@ test("vírgula antes do número com o bairro depois (\"Av. Curitiba, 4447 Centro
   await expect(status(drawer)).toHaveText(MID_CURITIBA);
   expect(calls.search.map((s) => s.street)).toEqual(["4447 Avenida Curitiba"]);
 
+  // Ela olha o marcador que a busca pôs (um Salvar logo depois pararia para conferir)
+  await page.waitForTimeout(LOOK_MS);
   await drawer.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Unidade salva.")).toBeVisible();
   const row = page.locator("li, tr").filter({ hasText: name });

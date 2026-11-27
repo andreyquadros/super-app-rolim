@@ -1,6 +1,7 @@
 import { Loader, TextInput } from "@mantine/core";
 import { useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
 import { CITY_NAME } from "@/config/city";
+import type { PressHold } from "@/lib/pressHold";
 import classes from "./BuildingAddress.module.css";
 import { useCepLookup, type CepFound, type CepView } from "./useCepLookup";
 
@@ -34,6 +35,8 @@ interface CepFieldProps {
   onText: (text: string) => void;
   /** Enter com o CEP já conferido: segue para o campo que falta (com rua = Número) */
   onNext: (hasStreet: boolean) => void;
+  /** O toque em andamento no formulário: a resposta do CEP espera o fim dele */
+  hold: Pick<PressHold, "run">;
   ref?: Ref<CepFieldHandle>;
 }
 
@@ -41,9 +44,9 @@ interface CepFieldProps {
  * CEP opcional (não é salvo: a cidade tem um CEP só). Com 8 dígitos, consulta
  * o ViaCEP; nunca impede de salvar.
  */
-export function CepField({ onFound, onText, onNext, ref }: CepFieldProps) {
+export function CepField({ onFound, onText, onNext, hold, ref }: CepFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const cep = useCepLookup(onFound, onText, inputRef);
+  const cep = useCepLookup(onFound, onText, inputRef, hold);
   useImperativeHandle(ref, () => ({ offer: cep.offer }), [cep.offer]);
   const { view } = cep;
 

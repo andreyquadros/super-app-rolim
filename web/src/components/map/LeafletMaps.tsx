@@ -20,6 +20,28 @@ function Boundary() {
   );
 }
 
+/**
+ * Os créditos do mapa (OpenStreetMap, Leaflet) abrem em outra aba: um toque
+ * duplo que cai neles não leva embora o formulário que estava sendo preenchido.
+ */
+function CreditsInNewTab() {
+  const map = useMap();
+  useEffect(() => {
+    const credits = map.attributionControl?.getContainer();
+    if (!credits) return;
+    // Na hora do clique: o Leaflet reescreve os créditos quando uma camada entra
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (!link) return;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    };
+    credits.addEventListener("click", onClick, true);
+    return () => credits.removeEventListener("click", onClick, true);
+  }, [map]);
+  return null;
+}
+
 /** Zoom com nomes em português ("Aproximar", "Afastar"), sem a dica flutuante do title. */
 function Zoom() {
   const map = useMap();
@@ -182,6 +204,7 @@ export function MapPicker({ value, onChange, height = 320, label = "Mapa para ma
   return (
     <MapContainer center={value ?? CITY_CENTER} zoom={value ? 16 : CITY_ZOOM} style={{ height }} scrollWheelZoom zoomControl={false}>
       <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={19} crossOrigin />
+      <CreditsInNewTab />
       <Zoom />
       <PendingZoomGuard />
       <Boundary />
@@ -247,6 +270,7 @@ export function MapView({ markers, label = "Mapa", height = 300, center, zoom, s
   return (
     <MapContainer center={initial} zoom={zoom ?? (single ? 16 : CITY_ZOOM)} style={{ height }} scrollWheelZoom={false} zoomControl={false}>
       <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={19} crossOrigin />
+      <CreditsInNewTab />
       <Zoom />
       <PendingZoomGuard />
       <MapName label={label} role="region" />

@@ -74,19 +74,23 @@ function fieldProps(fields: Fields, path: AddressPath) {
 
 /**
  * Endereço do ponto do GPS, só nos campos vazios. Resposta que chega depois
- * de a pessoa levar o marcador para longe é de outro lugar: fica de fora.
+ * de a pessoa levar o marcador para longe é de outro lugar: fica de fora. Com
+ * o dedo no Salvar ou no mapa, os campos e a frase do mapa (uma linha a mais)
+ * esperam o fim do toque, e só então a distância é conferida.
  */
 async function fillFromPoint({ form, locator }: Fields, point: LatLng) {
   const found = await locator.reverse(point);
   if (!found) return;
-  const values = form.getValues();
-  if (!values.point || distanceMeters(values.point, point) > GPS_ACCURACY_WARN_METERS) return;
-  const changes = gpsFill(values, found);
-  if (Object.keys(changes).length === 0) return;
-  fill(form, changes);
-  locator.filledByGps();
-  // A rua veio do próprio ponto: sair do campo não precisa procurar de novo
-  if (changes.streetName) locator.markSearched(form.getValues());
+  locator.hold.run(() => {
+    const values = form.getValues();
+    if (!values.point || distanceMeters(values.point, point) > GPS_ACCURACY_WARN_METERS) return;
+    const changes = gpsFill(values, found);
+    if (Object.keys(changes).length === 0) return;
+    fill(form, changes);
+    locator.filledByGps();
+    // A rua veio do próprio ponto: sair do campo não precisa procurar de novo
+    if (changes.streetName) locator.markSearched(form.getValues());
+  });
 }
 
 /**

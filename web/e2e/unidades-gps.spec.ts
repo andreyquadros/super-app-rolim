@@ -1,8 +1,28 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CACOAL, chooseStreetType, GPS, letPageSettle, map, MISSING_POINT, mockServices, openNewUnit, status, streetType, tapMap, useLocation } from "./unidadesMock";
+import {
+  CACOAL,
+  chooseStreetType,
+  CLICK_MS,
+  CONFIRM_SAVE,
+  GPS,
+  letPageSettle,
+  LOOK_MS,
+  map,
+  MISSING_POINT,
+  mockServices,
+  openNewUnit,
+  PRESSED_NUDGE_PX,
+  status,
+  streetType,
+  tapMap,
+  useLocation,
+} from "./unidadesMock";
 
 // "Usar minha localização" no cadastro de unidade (geolocalização simulada).
 test.use({ serviceWorkers: "block" });
+
+/** O aviso de useMyLocation.ts (HAND_WON) */
+const HAND_WON = "Você marcou o ponto no mapa enquanto procurávamos: a localização do aparelho não foi usada.";
 
 const gpsButton = (drawer: Locator) => drawer.getByRole("button", { name: "Usar minha localização" });
 
@@ -110,6 +130,7 @@ test("localização que chega enquanto o Salvar espera a busca: nada é gravado 
   await expect(page.locator("li, tr").filter({ hasText: name })).toHaveCount(0);
 
   // Visto: o segundo Salvar grava o ponto que está no mapa
+  await page.waitForTimeout(LOOK_MS);
   await save.click();
   await expect(page.getByText("Unidade salva.")).toBeVisible();
   await expect(page.locator("li, tr").filter({ hasText: name })).toContainText("Avenida Curitiba, 4447 · Centro");
@@ -218,4 +239,61 @@ test("localização precisa, mas fora do município: avisa e não marca", async 
   ).toBeVisible();
   await expect(map(drawer)).not.toHaveAttribute("data-lat", /./);
   expect(calls.reverse).toBe(0);
+});
+
+test("endereço do mapa que chega com o mouse no Salvar: os campos esperam o fim do clique e o Salvar pede para conferir o número", async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.use.hasTouch === true, "mouse só no computador");
+  const calls = await mockServices(page, { reverseDelay: 2000 });
+  await useLocation(context, GPS, 20);
+  const drawer = await openNewUnit(page);
+  const name = `Endereço do mapa no clique ${Date.now()}`;
+  const save = drawer.getByRole("button", { name: "Salvar" });
+  const gpsOnly = "Marcador na sua localização atual.";
+
+  await drawer.getByLabel("Nome").fill(name);
+  await drawer.getByLabel("Ativa (aparece no app)").uncheck();
+  await pressGps(drawer);
+  await expect(map(drawer)).toHaveAttribute("data-source", "gps");
+  await expect(status(drawer)).toHaveText(gpsOnly);
+  // Ela olha o marcador e vai ao Salvar; o endereço do ponto ainda não chegou
+  await page.waitForTimeout(LOOK_MS);
+  await save.scrollIntoViewIfNeeded();
+  const before = (await save.boundingBox())!;
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => calls.reverseAnswered, { timeout: 5000 }).toBe(1);
+  await letPageSettle(page);
+  // Com o mouse apertado, nada muda: nem os campos nem a frase do mapa (uma linha a mais)
+  await expect(drawer.getByLabel("Logradouro")).toHaveValue("");
+  await expect(status(drawer)).toHaveText(gpsOnly);
+  expect(Math.abs((await save.boundingBox())!.y - before.y)).toBeLessThanOrEqual(PRESSED_NUDGE_PX);
+  await page.waitForTimeout(CLICK_MS);
+  await page.mouse.up();
+
+  // O clique valeu: o endereço entrou depois dele e o Salvar pede para conferir a rua e o número
+  await expect(status(drawer)).toHaveText(`${gpsOnly} Endereço preenchido pelo mapa: confira a rua e o número. ${CONFIRM_SAVE}`);
+  await expect(drawer.getByLabel("Logradouro")).toHaveValue("Norte Sul");
+  await expect(page.locator("li, tr").filter({ hasText: name })).toHaveCount(0);
+
+  // Conferido: o segundo Salvar grava
+  await page.waitForTimeout(LOOK_MS);
+  await save.click();
+  await expect(page.getByText("Unidade salva.")).toBeVisible();
+  await expect(page.locator("li, tr").filter({ hasText: name })).toContainText("Avenida Norte Sul");
+});
+
+test("ponto marcado à mão enquanto o aparelho procura a localização: vale o dela, e o aviso diz por quê", async ({ page }) => {
+  await mockServices(page);
+  await slowLocation(page, GPS, 1500);
+  const drawer = await openNewUnit(page);
+
+  await pressGps(drawer);
+  await expect(drawer.getByRole("button", { name: "Procurando sua localização…" })).toBeVisible();
+  await tapMap(drawer, 0.25, 0.4);
+  await expect(status(drawer)).toHaveText("Marcador colocado por você.");
+  const hand = await map(drawer).getAttribute("data-lat");
+  await expect(drawer.getByRole("alert").filter({ hasText: HAND_WON })).toBeVisible({ timeout: 5000 });
+  await expect(map(drawer)).toHaveAttribute("data-source", "manual");
+  await expect(map(drawer)).toHaveAttribute("data-lat", hand!);
+  await expect(gpsButton(drawer)).toBeVisible();
 });

@@ -102,7 +102,33 @@ export function reveal(element: HTMLElement | null): void {
     return;
   }
   move("smooth");
+  const watch = watchUserScroll();
   window.setTimeout(() => {
-    if (element.isConnected) move("auto");
+    const touched = watch.stop();
+    // A pessoa rolou ou tocou nesse meio-tempo: a tela é dela, nada de puxar de volta
+    if (!touched && element.isConnected) move("auto");
   }, SMOOTH_SCROLL_MS);
+}
+
+/**
+ * A pessoa rolando: roda do mouse ou dedo arrastando. Toque parado e tecla não
+ * contam: tocar ou digitar no próximo campo é justamente quando o Safari larga
+ * a rolagem suave no meio, e aí a rolagem na hora ainda é necessária.
+ */
+const USER_SCROLL_EVENTS = ["wheel", "touchmove"] as const;
+
+/** Ouve a pessoa mexendo na tela; `stop` para de ouvir e diz se ela mexeu. */
+function watchUserScroll(): { stop: () => boolean } {
+  const controller = new AbortController();
+  let touched = false;
+  const onUser = () => {
+    touched = true;
+  };
+  USER_SCROLL_EVENTS.forEach((type) => window.addEventListener(type, onUser, { capture: true, passive: true, signal: controller.signal }));
+  return {
+    stop: () => {
+      controller.abort();
+      return touched;
+    },
+  };
 }

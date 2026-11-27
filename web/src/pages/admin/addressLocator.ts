@@ -137,12 +137,15 @@ export function filledByGps(state: LocatorState): LocatorState {
 const SAME_POINT = 1e-6;
 
 /**
- * O marcador mudou enquanto o Salvar esperava a busca, sem a pessoa tocar no
- * mapa: a busca o pôs ou levou, ou o GPS respondeu nesse meio-tempo. Ela ainda
- * não viu o ponto. Só o toque ou o arraste dela agora ("manual") dispensa conferir.
+ * O marcador mudou desde o toque no Salvar: a busca o pôs ou levou, ou o GPS
+ * respondeu nesse meio-tempo (ela ainda não viu o ponto), ou ela mesma tocou
+ * ou arrastou durante a espera. Aí o Salvar para e pede para conferir: a
+ * gaveta não fecha logo depois de um toque no mapa, e a resposta que entrou em
+ * seguida ("Levar o marcador…") fica à vista. Marcador tirado (a rua mudou e
+ * não foi achada): o Salvar pede o ponto, não a conferência.
  */
-export function pinChangedUnseen(before: LatLng | null, after: LatLng | null, source: PinSource): boolean {
-  if (source === "manual" || after === null) return false;
+export function pinChangedSince(before: LatLng | null, after: LatLng | null): boolean {
+  if (after === null) return false;
   return before === null || Math.abs(before.lat - after.lat) > SAME_POINT || Math.abs(before.lng - after.lng) > SAME_POINT;
 }
 

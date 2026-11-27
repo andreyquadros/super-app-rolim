@@ -1,11 +1,12 @@
 import { ActionIcon, Button, Group, Loader, MultiSelect, SegmentedControl, Select, Stack, Switch, Text, TextInput } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
-import { useRef } from "react";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { formatPhone } from "@/domain/documents";
 import { DUTY_COPY, isDutyType } from "@/domain/duty";
 import { ROLE_LABEL } from "@/domain/roles";
 import type { Building, BuildingType, PhoneType, StaffMember } from "@/domain/types";
+import { usePressHold } from "@/hooks/usePressHold";
 import { BuildingAddress } from "./BuildingAddress";
 import type { BuildingValues } from "./buildingFormModel";
 import { MAX_PHONES, NAME_MAX_LENGTH, OPENING_HOURS_MAX_LENGTH } from "./buildingRules";
@@ -86,10 +87,12 @@ interface FormActionsProps {
   busy: boolean;
   onCancel: () => void;
   /** O toque no Salvar, antes de o campo do endereço sair de foco: o marcador que a pessoa via */
-  onSavePress: () => void;
+  onSavePress: (event: PointerEvent<HTMLButtonElement>) => void;
+  /** O clique no Salvar (o segundo de um duplo clique não envia) */
+  onSaveClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
-function FormActions({ busy, onCancel, onSavePress }: FormActionsProps) {
+function FormActions({ busy, onCancel, onSavePress, onSaveClick }: FormActionsProps) {
   return (
     <Group justify="flex-end">
       <Button variant="default" onClick={onCancel}>
@@ -98,6 +101,7 @@ function FormActions({ busy, onCancel, onSavePress }: FormActionsProps) {
       <Button
         type="submit"
         onPointerDown={onSavePress}
+        onClick={onSaveClick}
         aria-busy={busy || undefined}
         leftSection={busy ? <Loader size={16} color="var(--button-color)" aria-hidden /> : undefined}
       >
@@ -119,7 +123,9 @@ export function BuildingForm({ building, dutyManagers, defaultType = "PUBLIC", o
   const { form, start } = useBuildingForm(building, defaultType);
   const locator = useBuildingLocator(form, start, building !== null);
   const formRef = useRef<HTMLFormElement>(null);
-  const { busy, submit, pressSave } = useSaveBuilding({ form, start, buildingId: building?.id ?? null, locator, onDone, formRef });
+  // Resposta da busca que chega com o dedo no Salvar ou no mapa espera o fim do toque
+  usePressHold(formRef, locator.hold);
+  const { busy, submit, pressSave, clickSave } = useSaveBuilding({ form, start, buildingId: building?.id ?? null, locator, onDone, formRef });
   const { type } = form.values;
   const isDuty = isDutyType(type);
   const placeholder = type === "FUNERAL" ? "Funerária…" : isDuty ? "Farmácia…" : "UBS Centro, Escola…";
@@ -151,7 +157,7 @@ export function BuildingForm({ building, dutyManagers, defaultType = "PUBLIC", o
         <BuildingPhones form={form} />
         {isDutyType(type) && <DutyFields form={form} dutyManagers={dutyManagers} openLabel={DUTY_COPY[type].openLabel} />}
         <Switch label="Ativa (aparece no app)" {...form.getInputProps("active", { type: "checkbox" })} />
-        <FormActions busy={busy} onCancel={onDone} onSavePress={pressSave} />
+        <FormActions busy={busy} onCancel={onDone} onSavePress={pressSave} onSaveClick={clickSave} />
       </Stack>
     </form>
   );

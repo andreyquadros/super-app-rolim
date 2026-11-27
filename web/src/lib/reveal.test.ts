@@ -66,11 +66,29 @@ function fakeDrawer() {
   return { scrolls, target, asElement: target as unknown as HTMLElement, header, scroller };
 }
 
+type Listener = () => void;
+
+/** Ouvintes da janela falsa, com o `signal` do AbortController (para parar de ouvir) */
+function fakeListeners() {
+  const listeners = new Map<string, Set<Listener>>();
+  const addEventListener = (type: string, fn: Listener, options?: { signal?: AbortSignal }) => {
+    const set = listeners.get(type) ?? new Set<Listener>();
+    listeners.set(type, set.add(fn));
+    options?.signal?.addEventListener("abort", () => set.delete(fn));
+  };
+  const dispatch = (type: string) => listeners.get(type)?.forEach((fn) => fn());
+  return { addEventListener, dispatch, count: () => [...listeners.values()].reduce((n, set) => n + set.size, 0) };
+}
+
+let page = fakeListeners();
+
 function withPage(reduce: boolean, drawer: ReturnType<typeof fakeDrawer>) {
+  page = fakeListeners();
   vi.stubGlobal("window", {
     innerHeight: 438,
     matchMedia: () => ({ matches: reduce }),
     setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    addEventListener: page.addEventListener,
   });
   vi.stubGlobal("HTMLElement", class {});
   vi.stubGlobal("document", { activeElement: null, body: null });
@@ -114,6 +132,21 @@ describe("reveal", () => {
       { top: 560 - (438 - EDGE_GAP), behavior: "smooth" },
       { top: 510 - (438 - EDGE_GAP), behavior: "auto" },
     ]);
+  });
+
+  it("a pessoa rolou durante a rolagem suave: a tela é dela, nada de puxar de volta", () => {
+    const drawer = fakeDrawer();
+    withPage(false, drawer);
+    reveal(drawer.asElement);
+    drawer.target.rect = { top: 250, bottom: 510 };
+    // Tocar ou digitar no próximo campo não conta como rolar
+    page.dispatch("touchstart");
+    page.dispatch("keydown");
+    page.dispatch("touchmove");
+    vi.advanceTimersByTime(SMOOTH_SCROLL_MS);
+    expect(drawer.scrolls).toEqual([{ top: 560 - (438 - EDGE_GAP), behavior: "smooth" }]);
+    // Depois da rolagem suave, ninguém fica ouvindo a janela
+    expect(page.count()).toBe(0);
   });
 
   it("o campo em foco (Bairro) fica abaixo do título da gaveta", () => {

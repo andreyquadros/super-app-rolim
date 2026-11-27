@@ -4,9 +4,11 @@ import {
   chooseStreetType,
   CURITIBA_LAT,
   letPageSettle,
+  LOOK_MS,
   map,
   MISSING_POINT,
   mockServices,
+  OFFER_READ_MS,
   openNewUnit,
   status,
   streetType,
@@ -173,8 +175,9 @@ test("marcador posto à mão não sai do lugar: o botão oferece levá-lo", asyn
   await expect(map(drawer)).toHaveAttribute("data-lat", placed!);
   expect(calls.search.map((s) => s.street)).toEqual(["Rua Inexistente", "Inexistente", "Rua Curitiba", "Curitiba"]);
 
-  // Número digitado e o toque direto na oferta: o campo sai de foco e procura, mas o toque vale
+  // Número digitado e o toque direto na oferta (já lida): o campo sai de foco e procura, mas o toque vale
   await drawer.getByLabel("Número").fill("4447");
+  await page.waitForTimeout(OFFER_READ_MS);
   await offer.click();
   await expect(map(drawer)).toHaveAttribute("data-lat", CURITIBA_LAT);
   await expect(map(drawer)).toHaveAttribute("data-source", "search");
@@ -206,6 +209,7 @@ test("salvar: sem endereço mostra os erros; logo depois de digitar, a busca lev
   await expect(status(drawer)).toHaveText(`${MID_CURITIBA} Confira o marcador e toque em Salvar de novo.`);
   await expect(drawer.getByText(MISSING_POINT)).toHaveCount(0);
   await expect(page.getByText("Unidade salva.")).toHaveCount(0);
+  await page.waitForTimeout(LOOK_MS); // ela olha o marcador
   await save.click();
   await expect(page.getByText("Unidade salva.")).toBeVisible();
   await expect(drawer).toBeHidden();

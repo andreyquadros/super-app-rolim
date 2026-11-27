@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { formatCep, isCompleteCep, looksLikeCep, lookupCep, type CepResult } from "@/data/cep";
 import { looksLikeAddress, stripCityAndCep } from "@/domain/addressText";
 import { onlyDigits } from "@/domain/documents";
+import type { PressHold } from "@/lib/pressHold";
 
 export type CepFound = Extract<CepResult, { status: "found" }>;
 
@@ -61,7 +62,7 @@ function readCepInput(typed: string, current: string): { cep: string; address: b
  * O campo do CEP: máscara, consulta com 8 dígitos e o que mostrar. Nunca
  * bloqueia: sem resposta, segue pelo endereço.
  */
-export function useCepLookup(onFound: OnFound, onText: OnText, input: { current: HTMLInputElement | null }) {
+export function useCepLookup(onFound: OnFound, onText: OnText, input: { current: HTMLInputElement | null }, hold: Pick<PressHold, "run">) {
   const [value, setValue] = useState("");
   const [view, setView] = useState<CepView>({ kind: "idle" });
   const found = useRef(onFound);
@@ -71,14 +72,18 @@ export function useCepLookup(onFound: OnFound, onText: OnText, input: { current:
     text.current = onText;
   });
 
+  // A resposta do ViaCEP que chega com o dedo no Salvar (ou em outro campo) espera o fim do
+  // toque (lib/pressHold.ts): o erro do CEP é uma linha a mais, e o Salvar descia 23 px no meio do clique
+  const showView = useCallback((next: CepView) => hold.run(() => setView(next)), [hold]);
   const show = useCallback(
-    (result: CepResult) => {
-      setView(viewOf(result));
-      if (result.status === "found") found.current(result, document.activeElement === input.current);
-    },
-    [input],
+    (result: CepResult) =>
+      hold.run(() => {
+        setView(viewOf(result));
+        if (result.status === "found") found.current(result, document.activeElement === input.current);
+      }),
+    [input, hold],
   );
-  const query = useCepQuery(show, setView);
+  const query = useCepQuery(show, showView);
 
   const change = (typed: string) => {
     const next = formatCep(typed);
@@ -86,7 +91,7 @@ export function useCepLookup(onFound: OnFound, onText: OnText, input: { current:
     setValue(next);
     query.cancel();
     if (isCompleteCep(next)) void query.lookup(onlyDigits(next));
-    else setView({ kind: "idle" });
+    else showView({ kind: "idle" });
   };
 
   const receive = (typed: string) => {

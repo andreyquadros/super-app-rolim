@@ -161,6 +161,20 @@ describe("createAddressSearch", () => {
     expect(searchKey({ streetType: "Avenida", streetName: "Curitiba", number: "4447" })).toBe("4447 avenida curitiba");
     expect(searchKey(street("A"))).toBeNull();
   });
+
+  it("isCurrent: só o último endereço procurado (ou dado por resolvido), e nada depois de parar", () => {
+    const { geocode } = fakeGeocode();
+    const { events } = recorder();
+    const search = createAddressSearch(geocode, events);
+    search.search(street("Curitiba"));
+    expect(search.isCurrent(street("Curitiba"))).toBe(true);
+    search.search(street("Norte"));
+    expect(search.isCurrent(street("Curitiba"))).toBe(false);
+    search.remember(street("Curitiba", "4447"));
+    expect(search.isCurrent(street("Curitiba", "4447"))).toBe(true);
+    search.stop();
+    expect(search.isCurrent(street("Curitiba", "4447"))).toBe(false);
+  });
 });
 
 describe("espera depois de falha (regra de uso do Nominatim)", () => {

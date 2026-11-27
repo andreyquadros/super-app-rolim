@@ -31,6 +31,11 @@ export interface AddressSearch {
   settle: () => Promise<boolean>;
   /** Dá o endereço por resolvido, com a resposta já conhecida (se houver) */
   remember: (query: StreetQuery, result?: GeocodeResult | null) => void;
+  /**
+   * O endereço ainda é o do formulário (nenhum outro entrou depois dele)? A
+   * resposta segurada durante um toque é conferida de novo quando enfim entra.
+   */
+  isCurrent: (query: StreetQuery) => boolean;
   /** Cancela a consulta em andamento e não procura mais (a gaveta fechou) */
   stop: () => void;
   /** Volta a procurar (o React monta, desmonta e remonta em desenvolvimento) */
@@ -166,6 +171,7 @@ export function createAddressSearch(
       return !queue.stopped;
     },
     remember: (query, result) => remember(queue, query, result),
+    isCurrent: (query) => !queue.stopped && searchKey(query) === queue.lastKey,
     stop: () => {
       queue.stopped = true;
       cancelRunning(queue);

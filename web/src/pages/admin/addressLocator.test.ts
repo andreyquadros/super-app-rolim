@@ -11,7 +11,7 @@ import {
   placedByGps,
   placedByHand,
   searchFailed,
-  pinChangedUnseen,
+  pinChangedSince,
   startSearch,
   streetKeyOf,
   streetLabel,
@@ -194,19 +194,18 @@ describe("endereço do GPS nos campos", () => {
 });
 
 describe("Salvar com o marcador mudando durante a espera", () => {
-  it("conta o marcador que a busca ou o GPS pôs ou levou; o toque da pessoa não", () => {
-    expect(pinChangedUnseen(null, CURITIBA.point, "search")).toBe(true);
-    expect(pinChangedUnseen(FAR, CURITIBA.point, "search")).toBe(true);
-    expect(pinChangedUnseen(CURITIBA.point, { ...CURITIBA.point }, "search")).toBe(false);
+  it("conta o marcador que a busca ou o GPS pôs ou levou, e o toque da pessoa durante a espera", () => {
+    expect(pinChangedSince(null, CURITIBA.point)).toBe(true);
+    expect(pinChangedSince(FAR, CURITIBA.point)).toBe(true);
+    expect(pinChangedSince(CURITIBA.point, { ...CURITIBA.point })).toBe(false);
     // O GPS respondeu enquanto o Salvar esperava a busca (a busca não move o ponto do GPS)
-    expect(pinChangedUnseen(null, FAR, "gps")).toBe(true);
-    expect(pinChangedUnseen(CURITIBA.point, FAR, "gps")).toBe(true);
-    expect(pinChangedUnseen(FAR, { ...FAR }, "gps")).toBe(false);
+    expect(pinChangedSince(null, FAR)).toBe(true);
+    expect(pinChangedSince(FAR, { ...FAR })).toBe(false);
     // Marcador tirado (a rua mudou e não foi achada): o Salvar pede o ponto, não a conferência
-    expect(pinChangedUnseen(FAR, null, "none")).toBe(false);
-    // Tocou ou arrastou agora: acabou de ver onde pôs
-    expect(pinChangedUnseen(FAR, NEAR, "manual")).toBe(false);
-    expect(pinChangedUnseen(null, NEAR, "manual")).toBe(false);
+    expect(pinChangedSince(FAR, null)).toBe(false);
+    // Tocou ou arrastou depois do Salvar: a gaveta não fecha logo em seguida, ela confere e salva de novo
+    expect(pinChangedSince(FAR, NEAR)).toBe(true);
+    expect(pinChangedSince(null, NEAR)).toBe(true);
   });
 
   it("a frase pede para conferir e salvar de novo (mesmo saindo do \"procurando\")", () => {

@@ -1,6 +1,6 @@
 import { useForm, type UseFormReturnType } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { saveBuilding } from "@/data/buildings";
 import { formatPhone } from "@/domain/documents";
 import type { Building, BuildingType } from "@/domain/types";
@@ -18,6 +18,12 @@ const PRESS_FRESH_MS = 10_000;
 const FIRST_INVALID = 'input[aria-invalid="true"]:not([data-advisory]), [data-invalid] .leaflet-container';
 /** O bloco do mapa: título, linha do mapa e o mapa (UnitMapField) */
 const MAP_FIELD = "[data-map-field]";
+/**
+ * Depois de parar para a pessoa conferir o marcador, um Salvar antes disso é o
+ * segundo toque de um toque duplo, não uma conferência: o Safari dá detail 1
+ * aos dois toques e o Chrome do celular só os conta como duplos até uns 440 ms.
+ */
+const CONFIRM_LOOK_MS = 800;
 
 /** O dado salvo vira os valores do formulário (o endereço dividido em campos). */
 export function useBuildingForm(building: Building | null, defaultType: BuildingType) {
@@ -77,7 +83,7 @@ interface SaveContext {
   form: UseFormReturnType<BuildingValues>;
   start: AddressStart;
   buildingId: string | null;
-  locator: Pick<AddressLocator, "settle">;
+  locator: Pick<AddressLocator, "settle" | "seenNow">;
   alive: RefObject<boolean>;
   onInvalid: () => void;
   /** A busca pôs ou levou o marcador durante a espera: nada é salvo ainda */
@@ -120,25 +126,44 @@ function useAfterPaint(root: RefObject<HTMLElement | null>, act: (root: HTMLElem
  * antes do envio: comparado com o de agora, esse ponto passaria sem ser visto.
  * O teclado não precisa disso: o campo saiu de foco num Tab de antes, à vista.
  */
-function useSavePress(form: SaveContext["form"]) {
+function useSavePress(locator: SaveContext["locator"]) {
   const pressed = useRef<(SeenPin & { at: number }) | null>(null);
-  const press = () => {
-    pressed.current = { point: form.getValues().point, at: Date.now() };
+  // Só o botão principal: o direito abre o menu e não envia
+  const press = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button === 0) pressed.current = { ...locator.seenNow(), at: Date.now() };
   };
   const take = (): SeenPin | undefined => {
     const last = pressed.current;
     pressed.current = null;
-    return last && Date.now() - last.at <= PRESS_FRESH_MS ? { point: last.point } : undefined;
+    return last && Date.now() - last.at <= PRESS_FRESH_MS ? { points: last.points, fills: last.fills } : undefined;
   };
-  return { press, take };
+  /**
+   * O segundo clique de um duplo clique não envia: o primeiro pode ter acabado
+   * de parar para a pessoa conferir o marcador, e ela ainda não o viu. O Enter
+   * e o primeiro clique (detail 0 e 1) seguem normais.
+   */
+  const click = (event: MouseEvent<HTMLButtonElement>) => {
+    // Enter ou Espaço (detail 0): o toque de antes (arrastado para fora do botão) não conta, vale o que ela já viu
+    if (event.detail === 0) pressed.current = null;
+    if (event.detail <= 1) return;
+    event.preventDefault();
+    pressed.current = null;
+  };
+  return { press, take, click };
 }
 
 /** O Salvar: espera a busca do endereço, valida (levando o foco ao erro) e grava. */
 export function useSaveBuilding(context: Omit<SaveContext, "alive" | "onInvalid" | "onPointMoved"> & { formRef: RefObject<HTMLFormElement | null> }) {
   const [busy, setBusy] = useState(false);
-  const savePress = useSavePress(context.form);
+  const savePress = useSavePress(context.locator);
   const onInvalid = useAfterPaint(context.formRef, focusFirstInvalid);
-  const onPointMoved = useAfterPaint(context.formRef, revealMap);
+  const showMoved = useAfterPaint(context.formRef, revealMap);
+  // Quando o Salvar parou para a pessoa conferir o marcador
+  const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
+  const onPointMoved = () => {
+    stoppedAt.current = performance.now();
+    showMoved();
+  };
   // O botão não fica desabilitado (o foco se perderia): repetir o toque não faz nada
   const saving = useRef(false);
   const alive = useRef(true);
@@ -151,7 +176,8 @@ export function useSaveBuilding(context: Omit<SaveContext, "alive" | "onInvalid"
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const seen = savePress.take();
-    if (saving.current) return;
+    // Ainda não deu tempo de ver o marcador que o Salvar anterior pediu para conferir
+    if (saving.current || performance.now() - stoppedAt.current < CONFIRM_LOOK_MS) return;
     saving.current = true;
     setBusy(true);
     try {
@@ -163,5 +189,5 @@ export function useSaveBuilding(context: Omit<SaveContext, "alive" | "onInvalid"
       setBusy(false);
     }
   };
-  return { busy, submit, pressSave: savePress.press };
+  return { busy, submit, pressSave: savePress.press, clickSave: savePress.click };
 }

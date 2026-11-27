@@ -37,7 +37,7 @@ export function BuildingAddress({ form, start, locator }: BuildingAddressProps) 
     <>
       <fieldset className={classes.fieldset}>
         <legend className={`${classes.groupTitle} ${classes.legend}`}>Endereço</legend>
-        <CepField ref={fields.cep} onFound={fields.onCepFound} onText={fields.onCepText} onNext={fields.goOn} />
+        <CepField ref={fields.cep} onFound={fields.onCepFound} onText={fields.onCepText} onNext={fields.goOn} hold={locator.hold} />
         <div className={classes.row}>
           <div data-narrow>
             <Select label="Tipo" data={[...STREET_TYPES]} allowDeselect={false} size="md" {...fields.fieldProps("streetType")} />

@@ -4,6 +4,7 @@ import { splitTypedStreet } from "@/domain/addressLine";
 import type { StreetType } from "@/domain/catalog";
 import type { LatLng } from "@/domain/geo";
 import type { Address } from "@/domain/types";
+import { createPressHold, type PressHold } from "@/lib/pressHold";
 import {
   acceptOffer as accept,
   afterSearch,
@@ -13,7 +14,6 @@ import {
   filledByGps,
   initialLocator,
   placedByGps,
-  pinChangedUnseen,
   placedByHand,
   searchFailed,
   startSearch,
@@ -24,6 +24,11 @@ import {
   type LocatorStep,
 } from "./addressLocator";
 import { createAddressSearch, type AddressSearch } from "./addressSearch";
+import { holdSearchEvents, waitForSave, type SettleOutcome } from "./searchHold";
+import { createUnseenChanges, type SeenPin } from "./seenPin";
+
+export type { SettleOutcome } from "./searchHold";
+export type { SeenPin } from "./seenPin";
 
 export interface LocatorAccess {
   getPoint: () => LatLng | null;
@@ -40,24 +45,14 @@ interface LocatorOptions {
   access: LocatorAccess;
 }
 
-/**
- * O fim da espera do Salvar: "ready" (pode gravar), "moved" (a busca ou o GPS
- * pôs ou levou o marcador agora: a pessoa confere antes) ou "closed" (a gaveta fechou).
- */
-export type SettleOutcome = "ready" | "moved" | "closed";
-
-/** O marcador que a pessoa via quando apertou o Salvar (antes de o campo sair de foco) */
-export interface SeenPin {
-  point: LatLng | null;
-}
-
 export interface AddressLocator {
   state: LocatorState;
   /** Procura o endereço (só se mudou desde a última busca; nunca a cada tecla) */
   search: (query: StreetQuery) => void;
   /**
    * Antes de salvar: procura se mudou e espera a resposta, quando ela pode mover
-   * o marcador. `seen`: o marcador no toque do Salvar (sem ele, o de agora).
+   * o marcador, e o fim de um toque que começou nesse meio-tempo (searchHold.ts).
+   * `seen`: o marcador no toque do Salvar (sem ele, o de agora).
    */
   settle: (query: StreetQuery, seen?: SeenPin) => Promise<SettleOutcome>;
   /** Toque, arraste ou Enter no mapa */
@@ -70,6 +65,22 @@ export interface AddressLocator {
   markSearched: (query: StreetQuery) => void;
   /** O endereço do ponto do GPS entrou nos campos */
   filledByGps: () => void;
+  /**
+   * Resposta da busca que chega durante um toque espera o fim dele (o
+   * formulário liga os toques a isto com usePressHold): nada muda debaixo do dedo.
+   */
+  hold: PressHold;
+  /**
+   * O que a pessoa pode estar vendo agora: o marcador e os campos, sem o que a
+   * busca ou o GPS mudou há menos de PIN_LOOK_MS (seenPin.ts). O toque no
+   * Salvar guarda isto para comparar depois da espera.
+   */
+  seenNow: () => SeenPin;
+  /**
+   * Quantas vezes ela pôs o marcador (toque, arraste, "Levar o marcador…"): a
+   * localização pedida antes disso não passa por cima do ponto dela.
+   */
+  handPlacements: () => number;
 }
 
 /**
@@ -115,6 +126,8 @@ function usePointAddress(): (point: LatLng) => Promise<Partial<Address> | null> 
 /** O estado do localizador, com a versão mais nova sempre à mão (a fila responde fora do React). */
 function useLocatorState(hasSavedPoint: boolean, access: LocatorAccess) {
   const [state, setState] = useState(() => initialLocator(hasSavedPoint));
+  const [hold] = useState(createPressHold);
+  const [unseen] = useState(createUnseenChanges);
   const current = useRef(state);
   const accessRef = useRef(access);
   useEffect(() => {
@@ -124,15 +137,20 @@ function useLocatorState(hasSavedPoint: boolean, access: LocatorAccess) {
     current.current = next;
     setState(next);
   }, []);
+  const place = useCallback((pin: LocatorStep["pin"]) => {
+    if (pin === "clear") accessRef.current.setPoint(null);
+    else if (pin !== "keep") accessRef.current.setPoint(pin);
+  }, []);
+  // A busca move o marcador: ela ainda não o viu
   const apply = useCallback(
     ({ state: next, pin }: LocatorStep) => {
-      if (pin === "clear") accessRef.current.setPoint(null);
-      else if (pin !== "keep") accessRef.current.setPoint(pin);
+      if (pin !== "keep") unseen.pinMoved(accessRef.current.getPoint(), performance.now());
+      place(pin);
       commit(next);
     },
-    [commit],
+    [commit, unseen, place],
   );
-  return { state, current, accessRef, commit, apply };
+  return { state, current, accessRef, commit, apply, place, hold, unseen };
 }
 
 type LocatorCore = ReturnType<typeof useLocatorState>;
@@ -156,19 +174,17 @@ function answer(core: LocatorCore, runner: AddressSearch | null, result: Geocode
 function useSearchRunner(core: LocatorCore, initial: StreetQuery | null): AddressSearch {
   const runnerRef = useRef<AddressSearch | null>(null);
   if (runnerRef.current === null) {
-    runnerRef.current = createAddressSearch(
-      forwardGeocode,
-      {
-        started: () => core.commit(startSearch(core.current.current)),
-        cancelled: () => core.commit(cancelSearch(core.current.current)),
-        answered: (result, query) => answer(core, runnerRef.current, result, query),
-        failed: (query) => {
-          const pin = core.accessRef.current.getPoint();
-          core.apply(searchFailed(core.current.current, pin, streetKeyOf(query.streetType, query.streetName)));
-        },
+    // Tudo pela fila do toque (searchHold.ts): nada muda debaixo do dedo
+    const events = holdSearchEvents(core.hold, (query) => runnerRef.current?.isCurrent(query) ?? false, {
+      started: () => core.commit(startSearch(core.current.current)),
+      cancelled: () => core.commit(cancelSearch(core.current.current)),
+      answered: (result, query) => answer(core, runnerRef.current, result, query),
+      failed: (query) => {
+        const pin = core.accessRef.current.getPoint();
+        core.apply(searchFailed(core.current.current, pin, streetKeyOf(query.streetType, query.streetName)));
       },
-      initial,
-    );
+    });
+    runnerRef.current = createAddressSearch(forwardGeocode, events, initial);
   }
   const runner = runnerRef.current;
   // A gaveta fechou: nada de resposta chegando depois (e quem esperava para salvar desiste)
@@ -187,18 +203,24 @@ export function useAddressLocator({ hasSavedPoint, initial, access }: LocatorOpt
   const core = useLocatorState(hasSavedPoint, access);
   const runner = useSearchRunner(core, hasSavedPoint ? initial : null);
   const reverse = usePointAddress();
-  const { accessRef, commit, apply, current } = core;
+  const { accessRef, commit, place, current, hold, unseen } = core;
+  const handPlacements = useRef(0);
+  const getPoint = () => accessRef.current.getPoint();
+  const seenNow = () => unseen.snapshot(getPoint(), performance.now());
+  const changedSince = (seen: SeenPin) => unseen.changedSince(seen, getPoint());
+  const placedByHer = () => {
+    unseen.placedByHer();
+    handPlacements.current += 1;
+  };
 
   const settle = async (query: StreetQuery, seen?: SeenPin): Promise<SettleOutcome> => {
-    // A resposta guardada da busca chega na hora em que o campo sai de foco, antes daqui:
-    // o marcador de antes é o do toque no Salvar
-    const before = seen ? seen.point : accessRef.current.getPoint();
-    runner.search(query);
-    // Marcador da pessoa: a busca não o move, nada a esperar
-    if (canAutoMove(current.current.source) && !(await runner.settle())) return "closed";
-    if (!pinChangedUnseen(before, accessRef.current.getPoint(), current.current.source)) return "ready";
+    const searchCanMove = () => canAutoMove(current.current.source);
+    const outcome = await waitForSave({ runner, hold, seenNow, changedSince, searchCanMove }, query, seen);
+    if (outcome !== "moved") return outcome;
+    // A parada mostra o marcador e os campos: o próximo Salvar (depois do tempo de olhar) não para de novo
+    unseen.shown();
     commit(askToConfirm(current.current));
-    return "moved";
+    return outcome;
   };
 
   return {
@@ -206,16 +228,30 @@ export function useAddressLocator({ hasSavedPoint, initial, access }: LocatorOpt
     search: runner.search,
     settle,
     placeByHand: (point) => {
+      placedByHer();
       accessRef.current.setPoint(point);
       commit(placedByHand(point));
     },
     placeByGps: (point, accuracy) => {
+      unseen.pinMoved(getPoint(), performance.now());
       accessRef.current.setPoint(point);
       commit(placedByGps(accuracy));
     },
-    acceptOffer: () => apply(accept(current.current)),
+    // O clique dela no "Levar o marcador…": o marcador vai aonde ela pediu
+    acceptOffer: () => {
+      const { state: next, pin } = accept(current.current);
+      placedByHer();
+      place(pin);
+      commit(next);
+    },
     reverse,
     markSearched: (query) => runner.remember(query),
-    filledByGps: () => commit(filledByGps(current.current)),
+    filledByGps: () => {
+      unseen.filled(performance.now());
+      commit(filledByGps(current.current));
+    },
+    hold,
+    seenNow,
+    handPlacements: () => handPlacements.current,
   };
 }
