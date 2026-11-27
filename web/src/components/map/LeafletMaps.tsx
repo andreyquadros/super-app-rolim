@@ -4,7 +4,8 @@ import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
 import { CircleMarker, MapContainer, Marker, Polygon, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { CITY_BOUNDARY, CITY_CENTER, CITY_ZOOM, MAP_TILES } from "@/config/city";
-import type { LatLng } from "@/domain/geo";
+import { isInsideMunicipality, type LatLng } from "@/domain/geo";
+import { reducedMotion } from "@/lib/navMotion";
 
 const PIN = L.divIcon({ className: "", html: '<div class="map-pin"></div>', iconSize: [34, 34], iconAnchor: [17, 41] });
 const BOUNDARY = CITY_BOUNDARY.map(([lng, lat]) => [lat, lng] as [number, number]);
@@ -33,10 +34,46 @@ function Zoom() {
   return null;
 }
 
+/** Campos internos do Leaflet 1.9 com timers que sobrevivem ao map.remove() */
+interface PendingZoom {
+  _animatingZoom?: boolean;
+  scrollWheelZoom?: { _timer?: ReturnType<typeof setTimeout> };
+}
+
+/**
+ * O Leaflet termina o zoom num timer que usa o mapa já removido ("_leaflet_pos"):
+ * a gaveta fechada logo depois do zoom quebrava. São dois: o fim da animação
+ * (250 ms; botões +/−, dois toques, teclado) e a roda do mouse, que junta os
+ * giros por 40 ms antes de aproximar. Ao sair da tela, nenhum dos dois roda.
+ */
+function PendingZoomGuard() {
+  const map = useMap();
+  useEffect(
+    () => () => {
+      const pending = map as unknown as PendingZoom;
+      // Com _animatingZoom em false, _onZoomTransitionEnd não faz nada
+      pending._animatingZoom = false;
+      clearTimeout(pending.scrollWheelZoom?._timer);
+    },
+    [map],
+  );
+  return null;
+}
+
 function Recenter({ point, zoom }: { point: LatLng | null; zoom?: number }) {
   const map = useMap();
   useEffect(() => {
-    if (point) map.setView([point.lat, point.lng], zoom ?? Math.max(map.getZoom(), 16), { animate: true });
+    if (!point) return;
+    // Ponto fora do município: sem zoom, para a linha tracejada continuar à vista
+    if (!isInsideMunicipality(point)) {
+      if (!map.getBounds().contains([point.lat, point.lng])) map.panTo([point.lat, point.lng], { animate: false });
+      return;
+    }
+    const target = zoom ?? Math.max(map.getZoom(), 16);
+    // Só o deslocamento é animado. A animação de zoom termina num timer de 250 ms
+    // que quebra ("_leaflet_pos") se o mapa sair da tela antes (gaveta fechada).
+    // O Leaflet anima por JavaScript: o CSS de "reduzir movimento" não o alcança.
+    map.setView([point.lat, point.lng], target, { animate: target === map.getZoom() && !reducedMotion() });
   }, [map, point, zoom]);
   return null;
 }
@@ -66,17 +103,34 @@ function MapName({ label, role, describedBy }: MapNameProps) {
   return null;
 }
 
+/** Até essa distância (em pixels da tela) do centro, o marcador já está onde Enter o poria */
+const CENTERED_PX = 3;
+
+/**
+ * O ponto sob a mira (o meio do quadro). O map.getCenter() do Leaflet 1.9 devolve
+ * o centro guardado quando o painel do mapa volta ao deslocamento (0, 0), e depois
+ * de um zoom com o mapa deslocado esse centro é velho: Enter marcava o ponto de antes.
+ */
+function aimedPoint(map: L.Map): LatLng {
+  const size = map.getSize();
+  // Quadro ainda sem tamanho (fora da tela): aí só o centro guardado serve
+  const center = size.x > 0 && size.y > 0 ? map.containerPointToLatLng(size.divideBy(2)) : map.getCenter();
+  return { lat: center.lat, lng: center.lng };
+}
+
 /**
  * Teclado: as setas movem o mapa (Leaflet) e Enter ou Espaço marcam o centro,
- * onde fica a mira desenhada por quem usa o mapa.
+ * onde fica a mira desenhada por quem usa o mapa. Com o marcador já no centro,
+ * Enter não faz nada: quem chegou ao mapa pelo Salvar e aperta Enter de novo
+ * não troca o aviso do mapa ("confira o nome da rua") por "colocado por você".
  */
-function KeyboardPick({ onPick }: { onPick: (p: LatLng) => void }) {
+function KeyboardPick({ value, onPick }: { value: LatLng | null; onPick: (p: LatLng) => void }) {
   const map = useMap();
-  // A função mais recente, sem religar o listener a cada renderização
-  const pick = useRef(onPick);
+  // Os valores mais recentes, sem religar o listener a cada renderização
+  const latest = useRef({ value, onPick });
   useEffect(() => {
-    pick.current = onPick;
-  }, [onPick]);
+    latest.current = { value, onPick };
+  }, [value, onPick]);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -84,8 +138,9 @@ function KeyboardPick({ onPick }: { onPick: (p: LatLng) => void }) {
       // Só no mapa em si (não nos botões de zoom ou nos links dos créditos)
       if (event.target !== container || !PICK_KEYS.has(event.key)) return;
       event.preventDefault();
-      const center = map.getCenter();
-      pick.current({ lat: center.lat, lng: center.lng });
+      const { value: pin, onPick: pick } = latest.current;
+      if (pin && map.latLngToContainerPoint([pin.lat, pin.lng]).distanceTo(map.getSize().divideBy(2)) <= CENTERED_PX) return;
+      pick(aimedPoint(map));
     };
     container.addEventListener("keydown", onKeyDown);
     return () => container.removeEventListener("keydown", onKeyDown);
@@ -95,15 +150,9 @@ function KeyboardPick({ onPick }: { onPick: (p: LatLng) => void }) {
 
 /** Informa o centro atual (para o botão "Marcar o centro do mapa" fora do mapa). */
 function CenterReport({ onCenterChange }: { onCenterChange: (center: LatLng) => void }) {
-  const map = useMapEvents({
-    moveend: () => {
-      const center = map.getCenter();
-      onCenterChange({ lat: center.lat, lng: center.lng });
-    },
-  });
+  const map = useMapEvents({ moveend: () => onCenterChange(aimedPoint(map)) });
   useEffect(() => {
-    const center = map.getCenter();
-    onCenterChange({ lat: center.lat, lng: center.lng });
+    onCenterChange(aimedPoint(map));
   }, [map, onCenterChange]);
   return null;
 }
@@ -134,10 +183,11 @@ export function MapPicker({ value, onChange, height = 320, label = "Mapa para ma
     <MapContainer center={value ?? CITY_CENTER} zoom={value ? 16 : CITY_ZOOM} style={{ height }} scrollWheelZoom zoomControl={false}>
       <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={19} crossOrigin />
       <Zoom />
+      <PendingZoomGuard />
       <Boundary />
       <ClickToPick onPick={onChange} />
       <MapName label={label} role="application" describedBy={describedBy} />
-      <KeyboardPick onPick={onChange} />
+      <KeyboardPick value={value} onPick={onChange} />
       {onCenterChange && <CenterReport onCenterChange={onCenterChange} />}
       <Recenter point={value} />
       {/* Arrastar é só com o dedo ou o mouse; no teclado, Enter marca o centro */}
@@ -198,6 +248,7 @@ export function MapView({ markers, label = "Mapa", height = 300, center, zoom, s
     <MapContainer center={initial} zoom={zoom ?? (single ? 16 : CITY_ZOOM)} style={{ height }} scrollWheelZoom={false} zoomControl={false}>
       <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={19} crossOrigin />
       <Zoom />
+      <PendingZoomGuard />
       <MapName label={label} role="region" />
       {showBoundary && <Boundary />}
       {markers.map((m) => (

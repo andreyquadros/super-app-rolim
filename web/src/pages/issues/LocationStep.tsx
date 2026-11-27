@@ -1,4 +1,4 @@
-import { Autocomplete, Button, Select, TextInput } from "@mantine/core";
+import { Autocomplete, Button, Loader, Select, TextInput } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
 import { IconAlertTriangle, IconCurrentLocation, IconMapPinExclamation } from "@tabler/icons-react";
 import { useEffect, useRef } from "react";
@@ -51,8 +51,21 @@ function useAutoAddress(form: IssueForm, point: LatLng | null): void {
   }, [point]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+// O botão não fica desabilitado enquanto procura (o foco se perderia na página):
+// repetir o toque não faz nada
 function GpsButton({ onFound }: { onFound: (point: LatLng) => void }) {
   const { locate, loading, error } = useGeolocation();
+  const busy = useRef(false);
+  const onClick = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const found = await locate();
+      if (found) onFound(found);
+    } finally {
+      busy.current = false;
+    }
+  };
   return (
     <>
       <Button
@@ -60,12 +73,9 @@ function GpsButton({ onFound }: { onFound: (point: LatLng) => void }) {
         size="lg"
         radius="xl"
         className={classes.gps}
-        leftSection={<IconCurrentLocation size={22} aria-hidden />}
-        loading={loading}
-        onClick={async () => {
-          const found = await locate();
-          if (found) onFound(found);
-        }}
+        leftSection={loading ? <Loader size={22} color="var(--button-color)" aria-hidden /> : <IconCurrentLocation size={22} aria-hidden />}
+        aria-busy={loading || undefined}
+        onClick={() => void onClick()}
       >
         Usar minha localização
       </Button>

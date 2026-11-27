@@ -1,0 +1,163 @@
+/* Endereço e mapa do cadastro de unidade (painel) */
+
+/* Endereço e mapa formam um bloco só, entre duas linhas finas */
+.fieldset {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: var(--mantine-spacing-md) 0 0;
+  border: 0;
+  border-top: 1px solid var(--app-line);
+}
+
+/* Título de grupo no estilo "eyebrow" do app: acima dos rótulos sem competir com eles */
+.groupTitle {
+  margin: 0;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--app-ink-soft);
+}
+
+/* Legenda flutuante sai da borda do fieldset e vira um item comum da grade */
+.legend {
+  float: left;
+  width: 100%;
+  margin-bottom: -4px;
+}
+
+/* Campos lado a lado que se empilham em telas estreitas ou com texto grande */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-md) 12px;
+
+  > * {
+    flex: 3 1 11rem;
+    min-width: 0;
+  }
+
+  > [data-narrow] {
+    flex: 1 1 7.5rem;
+  }
+}
+
+.cep {
+  max-width: 17rem;
+}
+
+.note,
+.alert,
+.pointError,
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+}
+
+/* Aviso neutro (endereço antigo): amarelo-ipê, como os avisos do app */
+.note,
+.alert {
+  padding: 10px 12px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-ipe-light);
+  color: light-dark(#3a2a00, var(--mantine-color-ipe-2));
+}
+
+.mapGroup {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: var(--mantine-spacing-lg);
+  border-bottom: 1px solid var(--app-line);
+}
+
+.mapHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.help {
+  margin-top: -4px;
+}
+
+/* No celular o botão ocupa a largura toda, logo abaixo do título */
+.gps {
+  @media (max-width: $mantine-breakpoint-xs) {
+    flex: 1 1 100%;
+  }
+}
+
+.map {
+  position: relative;
+  min-width: 0;
+}
+
+/* O que aconteceu com o marcador: cor neutra, nunca vermelho */
+.status {
+  color: var(--mantine-color-dimmed);
+}
+
+/*
+ * A frase atual e, durante a busca, a de antes por baixo (invisível): a linha mantém a altura.
+ * Espaço para duas linhas desde o começo: a primeira resposta da busca ("Marcador no meio da…")
+ * não empurra o formulário. Antes, o Salvar descia 21 px entre apertar e soltar o mouse e o
+ * clique se perdia (e o mapa pulava a cada primeira resposta).
+ */
+.statusSlot {
+  --status-lines: 2;
+
+  display: grid;
+  min-height: calc(var(--status-lines) * 1.45 * var(--mantine-font-size-sm));
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+.statusHeld {
+  visibility: hidden;
+}
+
+/* Ponto fora do município: a mesma linha, em destaque (sem o vermelho do erro) */
+.status[data-kind="outside"] {
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}
+
+.offer {
+  justify-self: start;
+}
+
+/* Erro do ponto (ao salvar ou fora do município) */
+.pointError {
+  color: var(--mantine-color-error);
+  font-weight: 600;
+}
+
+/* Toque: alvos de pelo menos 44 px (o Mantine põe a altura em variável no style) */
+@media (pointer: coarse) {
+  .gps,
+  .offer {
+    --button-height: 44px !important;
+  }
+
+  .fieldset :global(.mantine-Input-wrapper) {
+    --input-height: 44px !important;
+  }
+}

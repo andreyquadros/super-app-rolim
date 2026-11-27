@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { isDutyType } from "@/domain/duty";
-import type { Building, BuildingType } from "@/domain/types";
+import type { Building, BuildingType, StaffMember } from "@/domain/types";
 import { useBuildings, useStaffList } from "@/hooks/useAdminData";
 import classes from "./admin.module.css";
 import { BuildingForm } from "./BuildingForm";
@@ -36,11 +36,50 @@ function isBuildingType(value: string): value is BuildingType {
   return value === "PUBLIC" || isDutyType(value);
 }
 
+type Editing = Building | "new" | null;
+
+/**
+ * Título da gaveta. Fechando, ela ainda desliza por um instante: fica o último
+ * título ("Nova unidade" não vira "Editar cadastro" no meio da saída).
+ */
+function useDrawerTitle(editing: Editing, type: BuildingType): string {
+  const open = editing === null ? null : editing === "new" ? NEW_LABEL[type] : "Editar cadastro";
+  const [last, setLast] = useState(open ?? "");
+  if (open !== null && open !== last) setLast(open);
+  return open ?? last;
+}
+
+interface BuildingDrawerProps {
+  editing: Editing;
+  /** Aba aberta: o tipo sugerido ao criar */
+  type: BuildingType;
+  dutyManagers: StaffMember[];
+  onClose: () => void;
+}
+
+/** A gaveta do cadastro (nova unidade ou edição). */
+function BuildingDrawer({ editing, type, dutyManagers, onClose }: BuildingDrawerProps) {
+  const title = useDrawerTitle(editing, type);
+  return (
+    <Drawer opened={editing !== null} onClose={onClose} position="right" size="lg" title={title}>
+      {editing !== null && (
+        <BuildingForm
+          key={editing === "new" ? "new" : editing.id}
+          building={editing === "new" ? null : editing}
+          dutyManagers={dutyManagers}
+          defaultType={type}
+          onDone={onClose}
+        />
+      )}
+    </Drawer>
+  );
+}
+
 export default function BuildingsAdminPage() {
   const [type, setType] = useState<BuildingType>("PUBLIC");
   const { data, loading, error } = useBuildings(type);
   const staff = useStaffList();
-  const [editing, setEditing] = useState<Building | "new" | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
   const dutyManagers = useMemo(() => (staff.data ?? []).filter((s) => s.active && s.roles.includes("DUTY_MANAGER")), [staff.data]);
   const buildings = data ?? [];
   const { ref: barRef, fits: tabsInline } = useFitsWidth<HTMLDivElement>(TABS_MIN_REM);
@@ -75,23 +114,7 @@ export default function BuildingsAdminPage() {
         <BuildingsTable type={type} buildings={buildings} dutyManagers={dutyManagers} onEdit={setEditing} />
       )}
 
-      <Drawer
-        opened={editing !== null}
-        onClose={() => setEditing(null)}
-        position="right"
-        size="lg"
-        title={editing === "new" ? NEW_LABEL[type] : "Editar cadastro"}
-      >
-        {editing !== null && (
-          <BuildingForm
-            key={editing === "new" ? "new" : editing.id}
-            building={editing === "new" ? null : editing}
-            dutyManagers={dutyManagers}
-            defaultType={type}
-            onDone={() => setEditing(null)}
-          />
-        )}
-      </Drawer>
+      <BuildingDrawer editing={editing} type={type} dutyManagers={dutyManagers} onClose={() => setEditing(null)} />
     </Stack>
   );
 }

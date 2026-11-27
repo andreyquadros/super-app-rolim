@@ -7,6 +7,8 @@ export const APP_SHORT_NAME = "SUPER APP";
 export const APP_KICKER = "SUPER APP";
 export const CITY_NAME = "Rolim de Moura";
 export const STATE = "RO";
+/** Nome do estado por extenso (busca de endereço no OpenStreetMap) */
+export const STATE_NAME = "Rondônia";
 export const INSTITUTION = "Prefeitura Municipal de Rolim de Moura";
 
 /** Parceiro do app; a logo fica em public/parceiros. */

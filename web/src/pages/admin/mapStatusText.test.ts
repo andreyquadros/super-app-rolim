@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { CITY_CENTER } from "@/config/city";
+import { formatDistance, gpsProblem, statusText } from "./mapStatusText";
+
+const CACOAL = { lat: -11.438, lng: -61.447 };
+
+describe("statusText", () => {
+  it("frases de cada situação", () => {
+    expect(statusText({ kind: "empty" })).toBe("Digite o endereço ou toque no mapa para marcar a porta da unidade.");
+    expect(statusText({ kind: "found", precision: "street", street: "Avenida Curitiba", similar: false })).toBe(
+      "Marcador no meio da Avenida Curitiba: posição aproximada. Arraste até a porta da unidade.",
+    );
+    expect(statusText({ kind: "found", precision: "address", street: "Avenida Curitiba", similar: false })).toBe(
+      "Marcador no endereço encontrado. Confira e arraste se precisar.",
+    );
+    expect(statusText({ kind: "manual" })).toBe("Marcador colocado por você.");
+    expect(statusText({ kind: "outside" })).toBe("Este ponto fica fora de Rolim de Moura: toque dentro da linha tracejada.");
+  });
+
+  it("depois de o Salvar ver o marcador chegar: o que aconteceu e o pedido para salvar de novo", () => {
+    expect(statusText({ kind: "found", precision: "street", street: "Avenida Curitiba", similar: false, confirm: true })).toBe(
+      "Marcador no meio da Avenida Curitiba: posição aproximada. Arraste até a porta da unidade. Confira o marcador e toque em Salvar de novo.",
+    );
+    expect(statusText({ kind: "found", precision: "street", street: "Avenida Norte Sul", similar: true, confirm: true })).toBe(
+      "No mapa, o nome mais parecido é “Avenida Norte Sul”: confira o nome da rua. Marcador aproximado: arraste até a porta da unidade. Confira o marcador e toque em Salvar de novo.",
+    );
+  });
+
+  it("GPS que preencheu o endereço pede para conferir a rua e o número", () => {
+    expect(statusText({ kind: "gps", accuracy: 20, filled: true })).toBe(
+      "Marcador na sua localização atual. Endereço preenchido pelo mapa: confira a rua e o número.",
+    );
+  });
+
+  it("GPS impreciso pede para conferir (de 10 em 10 m; de 1 km para cima, em km)", () => {
+    expect(statusText({ kind: "gps", accuracy: 20 })).toBe("Marcador na sua localização atual.");
+    expect(statusText({ kind: "gps", accuracy: null })).toBe("Marcador na sua localização atual.");
+    expect(statusText({ kind: "gps", accuracy: 247 })).toBe("Marcador na sua localização atual. Precisão de cerca de 250 m: confira o marcador.");
+    expect(statusText({ kind: "gps", accuracy: 1500 })).toBe("Marcador na sua localização atual. Precisão de cerca de 1,5 km: confira o marcador.");
+  });
+});
+
+describe("formatDistance", () => {
+  it("metros e quilômetros", () => {
+    expect(formatDistance(96)).toBe("100 m");
+    expect(formatDistance(1000)).toBe("1 km");
+    expect(formatDistance(1540)).toBe("1,5 km");
+    expect(formatDistance(25000)).toBe("25 km");
+  });
+});
+
+describe("gpsProblem", () => {
+  it("ponto bom dentro da cidade serve", () => {
+    expect(gpsProblem(CITY_CENTER, 15)).toBeNull();
+    expect(gpsProblem(CITY_CENTER, null)).toBeNull();
+    expect(gpsProblem(CITY_CENTER, 2000)).toBeNull();
+  });
+
+  it("impreciso demais (localização pela internet) não serve", () => {
+    expect(gpsProblem(CITY_CENTER, 2500)).toBe(
+      "Sua localização veio imprecisa demais (cerca de 2,5 km): o aparelho pode estar sem GPS. Digite o endereço ou toque no mapa.",
+    );
+    expect(gpsProblem(CACOAL, 25000)).toMatch(/cerca de 25 km/);
+  });
+
+  it("fora do município não serve", () => {
+    expect(gpsProblem(CACOAL, 20)).toBe("Sua localização ficou fora de Rolim de Moura: o aparelho pode estar sem GPS. Digite o endereço ou toque no mapa.");
+  });
+});
+

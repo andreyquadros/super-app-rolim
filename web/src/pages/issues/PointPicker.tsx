@@ -1,18 +1,12 @@
 import { Button } from "@mantine/core";
 import { IconCrosshair } from "@tabler/icons-react";
-import { useId, useState } from "react";
-import { MapPicker } from "@/components/map";
+import { useState } from "react";
+import { AimedPicker } from "@/components/map/AimedPicker";
 import { CITY_CENTER } from "@/config/city";
 import type { LatLng } from "@/domain/geo";
 import classes from "./NewIssue.module.css";
 
 const MAP_HEIGHT = 300;
-// ~10 cm: o ponto marcado está no centro do mapa (a mira some atrás do marcador)
-const SAME_POINT = 1e-6;
-
-function samePoint(a: LatLng | null, b: LatLng): boolean {
-  return a !== null && Math.abs(a.lat - b.lat) < SAME_POINT && Math.abs(a.lng - b.lng) < SAME_POINT;
-}
 
 interface PointPickerProps {
   value: LatLng | null;
@@ -26,18 +20,10 @@ interface PointPickerProps {
  */
 export function PointPicker({ value, onChange }: PointPickerProps) {
   const [center, setCenter] = useState<LatLng>(value ?? CITY_CENTER);
-  const keysHintId = useId();
 
   return (
     <>
-      <div className={classes.map} data-centered={samePoint(value, center) || undefined}>
-        <MapPicker value={value} onChange={onChange} height={MAP_HEIGHT} describedBy={keysHintId} onCenterChange={setCenter} />
-        <span className={classes.crosshair} aria-hidden />
-        {/* Lido como descrição do mapa (aria-describedby), não como parágrafo solto */}
-        <p id={keysHintId} className={classes.keysHint} aria-hidden>
-          Use as setas para mover o mapa e Enter para marcar o centro.
-        </p>
-      </div>
+      <AimedPicker aim="always" className={classes.map} value={value} onChange={onChange} height={MAP_HEIGHT} onCenterChange={setCenter} />
       <Button
         variant="default"
         size="lg"
