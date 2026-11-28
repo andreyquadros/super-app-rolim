@@ -12,7 +12,7 @@ concurrency:
 jobs:
   testes:
     runs-on: ubuntu-latest
-    # A bateria e2e completa (celular, iPhone, painel…) leva uns 20 min numa máquina rápida
+    # A bateria e2e (celular, telas, painel…) leva uns 25 min no runner do GitHub
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
@@ -57,8 +57,8 @@ jobs:
 
       - name: Testes de ponta a ponta (PWA)
         run: |
-          # Chromium para celular, telas e painel; WebKit para o projeto iphone (Safari)
-          npx --prefix web playwright install --with-deps chromium webkit
+          # Só Chromium: o projeto iphone (WebKit) roda no macOS, não aqui (playwright.config.ts)
+          npx --prefix web playwright install --with-deps chromium
           npm run test:e2e
         env:
           CI: "true"

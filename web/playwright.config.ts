@@ -45,7 +45,11 @@ export default defineConfig({
     // Safari do iPhone (WebKit): folhas <dialog>, barra verde, plantão,
     // navegação com pedaços do app ainda baixando, o clip-path e as View
     // Transitions do passeio e da apresentação, e o GPS no cadastro de unidade
-    { name: "iphone", testMatch: /(plantao|visual|atualizacao|passeio|apresentacao|unidades[\w-]*)\.spec\.ts/, use: { ...devices["iPhone 13"] } },
+    // Só no macOS: o WebKit do Linux (o do CI) não é o Safari, e estes testes de tempo,
+    // foco e toque falham lá sem falhar no iPhone. Rode `npm run test:e2e` no Mac antes de publicar.
+    ...(process.env.CI
+      ? []
+      : [{ name: "iphone", testMatch: /(plantao|visual|atualizacao|passeio|apresentacao|unidades[\w-]*)\.spec\.ts/, use: { ...devices["iPhone 13"] } }]),
     // Painel no computador (tabela em vez de cartões), onde a equipe mais cadastra
     { name: "painel", testMatch: /unidades[\w-]*\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
