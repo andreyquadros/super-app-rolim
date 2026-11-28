@@ -21,14 +21,23 @@ const unbalanced = (url: string, open: string, close: string) =>
   url.endsWith(close) && url.split(open).length < url.split(close).length;
 
 /**
- * Tira do fim o que é da frase: pontuação, o parêntese ou colchete que não foi
- * aberto no endereço e a formatação que abriu logo antes dele (`opener`). Um
- * "_" do próprio endereço ("youtu.be/AbCdEfGhIj_") fica.
+ * As marcas de formatação abertas na linha antes do endereço (número ímpar
+ * delas): "*Inscrições: https://…*" abriu o negrito lá no começo da frase.
  */
-function trimUrl(raw: string, opener: string): string {
+function openFormatting(text: string, start: number): Set<string> {
+  const line = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
+  return new Set([...FORMATTING].filter((mark) => (line.split(mark).length - 1) % 2 === 1));
+}
+
+/**
+ * Tira do fim o que é da frase: pontuação, o parêntese ou colchete que não foi
+ * aberto no endereço e a formatação aberta antes dele (`open`). Um "_" do
+ * próprio endereço ("youtu.be/AbCdEfGhIj_") fica.
+ */
+function trimUrl(raw: string, open: Set<string>): string {
   let url = raw;
   for (;;) {
-    const closesFormatting = FORMATTING.has(opener) && url.endsWith(opener);
+    const closesFormatting = open.has(url.slice(-1));
     if (TRAILING.test(url) || closesFormatting || unbalanced(url, "(", ")") || unbalanced(url, "[", "]")) url = url.slice(0, -1);
     else return url;
   }
@@ -39,6 +48,8 @@ function hrefOf(url: string): string | null {
   try {
     const parsed = new URL(candidate);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    // "joao.www.silva@gmail.com" daria um link para o gmail.com: endereço com usuário não é aviso de site
+    if (parsed.username !== "" || parsed.password !== "") return null;
     // Endereço sem ponto no nome ("https://x") não é um site
     return parsed.hostname.includes(".") ? parsed.href : null;
   } catch {
@@ -51,9 +62,9 @@ export function splitLinks(text: string): TextPart[] {
   const parts: TextPart[] = [];
   let last = 0;
   for (const match of text.matchAll(URL_PATTERN)) {
-    const url = trimUrl(match[2], match[1]);
-    const href = hrefOf(url);
     const start = (match.index ?? 0) + match[1].length;
+    const url = trimUrl(match[2], openFormatting(text, start));
+    const href = hrefOf(url);
     if (!href || url === "") continue;
     if (start > last) parts.push({ text: text.slice(last, start) });
     parts.push({ text: url, href });

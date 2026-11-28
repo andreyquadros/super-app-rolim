@@ -70,7 +70,8 @@ function useUnitChoice(form: IssueForm, list: PublicUnits) {
   const chosen = form.values.buildingId;
   const gone = !loading && !error && chosen !== null && !units.some((b) => b.id === chosen);
   useEffect(() => {
-    if (gone) form.setFieldValue("buildingId", null);
+    // Sem escolha dela, vale a sugestão da lista nova (que pode ser outra unidade)
+    if (gone) form.setFieldValue("buildingId", chosenByHand ? null : suggestion);
   }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     suggested: !chosenByHand && suggestion !== null && form.values.buildingId === suggestion,
@@ -137,16 +138,15 @@ function useLocationCheck(locator: IssueLocator, root: RefObject<HTMLDivElement 
     return offer ? `${offer.point.lat},${offer.point.lng}` : null;
   };
   const check = async (): Promise<boolean> => {
-    // A oferta que já estava na tela quando ela tocou: ela leu e decidiu seguir
-    const visible = offerNow();
     // Espera a rua mesmo com o marcador do GPS ou do toque: ela não o move, mas pode oferecer levá-lo
     const outcome = await locator.settle(locator.query(), undefined, { waitForSearch: true });
     if (outcome === "moved") return stop();
     if (outcome !== "ready") return false;
-    // A rua digitada é outra que a do marcador e a oferta de levá-lo chegou durante a espera
-    // (o GPS marcou onde ela está, longe do problema): para uma vez para ela ver
+    // A rua digitada é outra que a do marcador (o GPS marcou onde ela está, longe do problema):
+    // o Continuar para uma vez por oferta, com a linha pedindo o toque de novo e o mapa à
+    // vista. A oferta podia estar fora da tela (teclado aberto): à vista não quer dizer vista.
     const offer = offerNow();
-    if (offer && offer !== visible && offer !== offerShown.current) {
+    if (offer && offer !== offerShown.current) {
       offerShown.current = offer;
       locator.askToConfirm();
       return stop();
@@ -202,7 +202,15 @@ function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, uni
           onUnitChange={unitChoice.choose}
         />
       )}
-      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={reviewedUnit(form.values.buildingId, units.units, online)} />}
+      {last && (
+        <ReviewStep
+          values={form.values}
+          photo={photo}
+          onEdit={move}
+          unitName={reviewedUnit(form.values.buildingId, units.units, online)}
+          unitDroppedOffline={!online && form.values.buildingId !== null}
+        />
+      )}
       {last && !online && <OfflineNote photo={photo} onRemovePhoto={() => onPhotoChange(null)} />}
     </>
   );

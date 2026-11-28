@@ -34,6 +34,8 @@ type SettledKind =
   | { kind: "found"; precision: GeocodePrecision; street: string; similar: boolean }
   | { kind: "kept"; source: PinSource; similarTo: string | null }
   | { kind: "matches" }
+  /** A rua achada é a do próprio marcador (o meio dela não serve de ponto) */
+  | { kind: "on-street" }
   | { kind: "not-found"; pin: PinAfterMiss }
   | { kind: "failed"; pin: PinAfterMiss }
   | { kind: "manual" }
@@ -104,10 +106,12 @@ export function afterSearch(state: LocatorState, found: Found | null, pin: LatLn
   if (canAutoMove(state.source) || !pin) {
     return { state: { source: "search", status: foundStatus(found), offer: null, pinStreet: found.streetKey }, pin: found.point };
   }
-  // A rua é a do próprio ponto (o endereço que o GPS ou o toque preencheu): levar o
-  // marcador para o meio dela só piora (ela digitou o número, por exemplo)
-  const onPinStreet = state.pinStreet !== null && state.pinStreet === found.streetKey;
-  if (onPinStreet || distanceMeters(pin, found.point) <= NEAR_METERS) return keep({ ...state, status: { kind: "matches" }, offer: null });
+  if (distanceMeters(pin, found.point) <= NEAR_METERS) return keep({ ...state, status: { kind: "matches" }, offer: null });
+  // Só o meio da rua do próprio ponto (o endereço que o GPS ou o toque preencheu): levar o
+  // marcador para lá só piora. A porta achada (com o número) continua sendo oferecida.
+  if (found.precision === "street" && state.pinStreet !== null && state.pinStreet === found.streetKey) {
+    return keep({ ...state, status: { kind: "on-street" }, offer: null });
+  }
   const status = { kind: "kept", source: state.source, similarTo: found.similar ? found.street : null } as const;
   return keep({ ...state, status, offer: found });
 }

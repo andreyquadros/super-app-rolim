@@ -137,7 +137,7 @@ function IssueMap({ form, locator }: StepProps) {
 function OfferNote({ locator }: { locator: IssueLocator }) {
   if (!locator.state.offer) return null;
   return (
-    <p className={flow.note} data-testid="oferta-do-mapa">
+    <p className={flow.note} data-testid="oferta-do-mapa" role="status">
       <IconMapPin size={20} aria-hidden />
       Se o problema é na rua digitada, toque em “Levar o marcador para este endereço”, no alto do mapa. Se é onde o marcador está, toque em
       Continuar.

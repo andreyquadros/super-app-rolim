@@ -253,8 +253,17 @@ describe("rua do próprio marcador", () => {
     expect(gps.pinStreet).toBe("avenida curitiba");
     const { state, pin } = afterSearch(gps, CURITIBA, gpsPin, "avenida curitiba");
     expect(pin).toBe("keep");
-    expect(state.status.kind).toBe("matches");
+    expect(state.status.kind).toBe("on-street");
+    expect(statusText(state.status)).toBe("O marcador já está nessa rua.");
     expect(state.offer).toBeNull();
+  });
+
+  it("a porta achada na mesma rua, longe, continua sendo oferecida", () => {
+    const gps = filledByGps(placedByGps(20), streetKeyOf("Avenida", "Curitiba"));
+    const door: Found = { ...CURITIBA, precision: "address" };
+    const { state } = afterSearch(gps, door, gpsPin, "avenida curitiba");
+    expect(state.status.kind).toBe("kept");
+    expect(state.offer).not.toBeNull();
   });
 
   it("outra rua continua oferecendo levar o marcador", () => {

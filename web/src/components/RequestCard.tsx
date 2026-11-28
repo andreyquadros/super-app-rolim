@@ -18,8 +18,9 @@ export function requestSubtitle(request: CitizenRequest): string {
     const { streetType, streetName, neighborhood } = request.address;
     return `${categoryOf(request.category).label} · ${streetType} ${streetName}, ${neighborhood}`;
   }
-  // Encaminhada: onde foi o atendimento e a unidade que responde agora
-  const unit = request.placeName ? `${request.placeName} → ${request.buildingName}` : request.buildingName;
+  // Encaminhada: onde foi o atendimento e a unidade que responde agora (devolvida à de origem, só ela)
+  const forwarded = request.placeName && request.placeName !== request.buildingName;
+  const unit = forwarded ? `${request.placeName}, encaminhada para ${request.buildingName}` : request.buildingName;
   return `${ombudsmanTypeOf(request.type).label} · ${unit}`;
 }
 

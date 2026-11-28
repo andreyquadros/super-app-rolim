@@ -74,5 +74,16 @@ describe("splitLinks", () => {
     expect(links("Mais no site...https://exemplo.gov.br")).toEqual(["https://exemplo.gov.br"]);
     expect(links("-https://exemplo.gov.br")).toEqual(["https://exemplo.gov.br"]);
   });
+
+  it("formatação do WhatsApp aberta no começo da frase também fica fora do link", () => {
+    const links = (text: string) => splitLinks(text).filter((p) => p.href).map((p) => p.href);
+    expect(links("*Inscrições: https://rolimdemoura.ro.gov.br/editais*")).toEqual(["https://rolimdemoura.ro.gov.br/editais"]);
+    expect(links("_Mais informações em www.rolimdemoura.ro.gov.br_")).toEqual(["https://www.rolimdemoura.ro.gov.br/"]);
+    expect(links("*Veja https://site.com.br.*")).toEqual(["https://site.com.br/"]);
+  });
+
+  it("e-mail com '.www.' não vira link para outro site", () => {
+    expect(splitLinks("Escreva para joao.www.silva@gmail.com").every((p) => !p.href)).toBe(true);
+  });
 });
 

@@ -108,6 +108,26 @@ test("GPS no lugar do problema: o segundo Continuar segue com o marcador onde es
   await tellWhatHappened(page, "Semáforo desligado");
 });
 
+test("oferta que chegou antes do Continuar (mapa fora da vista) também para uma vez", async ({ page, context }) => {
+  await mockServices(page);
+  await useLocation(context, GPS, 20);
+  await startIssue(page, "Sinalização e trânsito");
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
+  // Sai do Logradouro para o Número: a busca responde enquanto ela digita
+  await page.getByRole("textbox", { name: "Número" }).click();
+  await expect(page.getByTestId("oferta-do-mapa")).toBeVisible();
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(mapStatus(page)).toHaveText(`Achamos o endereço no mapa, mas o marcador continua na sua localização. ${CONFIRM}`);
+  await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await tellWhatHappened(page, "Semáforo desligado");
+});
+
 test("toque no mapa e depois outra rua digitada: o Continuar para e mostra a oferta", async ({ page }) => {
   await mockServices(page);
   await startIssue(page, "Sinalização e trânsito");

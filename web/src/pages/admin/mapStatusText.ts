@@ -105,6 +105,8 @@ function baseText(status: LocatorStatus, wording: MapWording): string {
         : `Achamos o endereço no mapa, mas o marcador continua ${KEPT_WHERE[status.source]}.`;
     case "matches":
       return "O marcador já está perto desse endereço.";
+    case "on-street":
+      return "O marcador já está nessa rua.";
     case "not-found":
       return `Não achamos esse endereço no mapa. ${MISS_PIN[status.pin]}`;
     case "failed":

@@ -13,10 +13,18 @@ interface ReviewStepProps {
   onEdit: (step: number) => void;
   /** Nome da secretaria escolhida (null: a prefeitura encaminha) */
   unitName: string | null;
+  /** Havia secretaria, mas sem internet o pedido vai sem ela */
+  unitDroppedOffline?: boolean;
+}
+
+/** A secretaria na revisão quando nenhuma vai no pedido */
+function noUnitText(droppedOffline: boolean, department: string | null): string {
+  if (droppedOffline) return "Sem internet, o pedido vai sem secretaria: a prefeitura encaminha.";
+  return `Não escolhida: a prefeitura encaminha${department ? ` (setor: ${department})` : ""}.`;
 }
 
 /** Passo 4: tudo o que vai ser enviado, com "Alterar" em cada parte. */
-export function ReviewStep({ values, photo, onEdit, unitName }: ReviewStepProps) {
+export function ReviewStep({ values, photo, onEdit, unitName, unitDroppedOffline = false }: ReviewStepProps) {
   const preview = usePhotoPreview(photo);
   const category = values.category ? categoryOf(values.category) : null;
   const CategoryIcon = values.category ? CATEGORY_ICONS[values.category] : IconMessage2;
@@ -65,7 +73,7 @@ export function ReviewStep({ values, photo, onEdit, unitName }: ReviewStepProps)
       value: unitName ? (
         <p className={review.reviewStrong}>{unitName}</p>
       ) : (
-        <p className={review.reviewSoft}>Não escolhida: a prefeitura encaminha{category ? ` (setor: ${category.department})` : ""}.</p>
+        <p className={review.reviewSoft}>{noUnitText(unitDroppedOffline, category?.department ?? null)}</p>
       ),
     },
     {

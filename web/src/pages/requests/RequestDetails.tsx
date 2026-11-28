@@ -34,7 +34,7 @@ export function RequestDetails({ request }: { request: CitizenRequest }) {
             <>
               <Field label="Assunto">{ombudsmanTypeOf(request.type).label}</Field>
               <Field label="Local do atendimento">{request.placeName ?? request.buildingName}</Field>
-              {request.placeName && <Field label="Unidade responsável">{request.buildingName}</Field>}
+              {request.placeName && request.placeName !== request.buildingName && <Field label="Unidade responsável">{request.buildingName}</Field>}
               <Field label="Quando ocorreu">{formatOccurrence(request.occurrenceDate, request.occurrenceTime)}</Field>
             </>
           )}
