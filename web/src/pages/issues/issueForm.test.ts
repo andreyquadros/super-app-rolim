@@ -48,6 +48,7 @@ describe("issueDraft", () => {
   it("monta o pedido com o ponto e o endereço (opcionais vazios viram null)", () => {
     expect(issueDraft(complete, "abc")).toEqual({
       id: "abc",
+      unit: null,
       title: "Poste apagado na esquina",
       description: "O poste está apagado há uma semana.",
       category: "lighting",
@@ -56,6 +57,11 @@ describe("issueDraft", () => {
       address: { streetType: "Avenida", streetName: "Norte Sul", number: "1200", neighborhood: "Centro", complement: null },
     });
     expect(issueDraft({ ...complete, number: "" }, "abc")?.address.number).toBeNull();
+  });
+
+  it("leva a secretaria escolhida só com o id e o nome", () => {
+    const unit = { id: "semmadu", name: "Secretaria Municipal de Meio Ambiente", address: "Rua X" };
+    expect(issueDraft({ ...complete, buildingId: "semmadu" }, "abc", unit)?.unit).toEqual({ id: "semmadu", name: "Secretaria Municipal de Meio Ambiente" });
   });
 
   it("sem o tipo ou sem o ponto não há pedido", () => {

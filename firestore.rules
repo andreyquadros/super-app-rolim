@@ -9,8 +9,10 @@ rules_version = '2';
 // Perfis:
 //   - cidadão: qualquer usuário autenticado com cadastro em /users/{uid}
 //   - ROOT: administrador geral da prefeitura
-//   - CIVIL_SERVANT: servidor; vê toda a zeladoria e a ouvidoria/comunicados
-//     apenas das unidades (buildingIds) que lhe foram atribuídas
+//   - CIVIL_SERVANT: servidor; vê toda a zeladoria, mas só responde o problema
+//     na rua sem secretaria ou da secretaria dele; ouvidoria/comunicados
+//     apenas das unidades (buildingIds) que lhe foram atribuídas. Quem atende
+//     um pedido pode encaminhá-lo para outra secretaria.
 //   - somente ROOT concede ou retira acessos da equipe
 //   - DUTY_MANAGER: responsável por plantão; atualiza "aberta/plantão" das
 //     farmácias e funerárias em que é responsável
@@ -230,19 +232,54 @@ service cloud.firestore {
         'sanitation': 'Limpeza Urbana e Saneamento',
         'vegetation': 'Parques e Jardins',
         'signage': 'Trânsito',
+        'animals': 'Secretaria de Meio Ambiente',
         'others': 'Secretaria de Administração'
       }[category];
     }
 
+    // ---------- Secretarias (unidades públicas) que atendem os pedidos ----------
+    function unitData(buildingId) { return get(docPath('buildings', buildingId)).data; }
+    function activePublicUnit(buildingId) {
+      return buildingId is string
+        && unitData(buildingId).type == 'PUBLIC'
+        && unitData(buildingId).active == true;
+    }
+
+    // Secretaria escolhida pelo cidadão (opcional): os dois campos nulos ou uma
+    // unidade pública ativa com o nome dela. Pedidos antigos não têm os campos.
+    function validIssueUnit(d) {
+      return (d.get('buildingId', null) == null && d.get('buildingName', null) == null)
+        || (activePublicUnit(d.get('buildingId', null)) && d.buildingName == unitData(d.buildingId).name);
+    }
+
+    // Quem atende o problema na rua: a equipe da secretaria dele; sem
+    // secretaria, qualquer servidor (que pode encaminhar)
+    function handlesIssue(d) {
+      return (d.get('buildingId', null) == null && isManager())
+        || (d.get('buildingId', null) != null && managesBuilding(d.buildingId));
+    }
+
+    // Encaminhar para outra secretaria: só a unidade e o nome mudam, enquanto em aberto
+    function staffForward() {
+      let d = request.resource.data;
+      return onlyChanged(['buildingId', 'buildingName', 'updatedAt'])
+        && d.buildingId != resource.data.get('buildingId', null)
+        && activePublicUnit(d.buildingId)
+        && d.buildingName == unitData(d.buildingId).name
+        && resource.data.status in ['RECEIVED', 'UNDER_ANALYSIS', 'IN_PROGRESS']
+        && stampedNow(d);
+    }
+
     function validIssueCreate(d, issueId) {
-      return d.keys().hasOnly(['protocol', 'title', 'description', 'category', 'department', 'lat', 'lng', 'address', 'photoPath', 'status', 'citizenId', 'citizenName', 'lastResponse', 'createdAt', 'updatedAt', 'statusChangedAt'])
+      return d.keys().hasOnly(['protocol', 'title', 'description', 'category', 'department', 'lat', 'lng', 'address', 'photoPath', 'buildingId', 'buildingName', 'status', 'citizenId', 'citizenName', 'lastResponse', 'createdAt', 'updatedAt', 'statusChangedAt'])
         && d.keys().hasAll(['protocol', 'title', 'description', 'category', 'department', 'lat', 'lng', 'address', 'photoPath', 'status', 'citizenId', 'citizenName', 'lastResponse', 'createdAt', 'updatedAt', 'statusChangedAt'])
         && d.protocol.matches('^ZEL-[0-9]{4}-[A-Z0-9]{8}$')
-        && d.category in ['lighting', 'pavement', 'sanitation', 'vegetation', 'signage', 'others']
+        && d.category in ['lighting', 'pavement', 'sanitation', 'vegetation', 'signage', 'animals', 'others']
         && d.department == departmentOf(d.category)
         && inMunicipality(d.lat, d.lng)
         && validAddress(d.address)
         && (d.photoPath == null || (d.photoPath is string && d.photoPath.matches('^issues/' + uid() + '/' + issueId + '/[^/]+$')))
+        && validIssueUnit(d)
         && validNewRequest(d);
     }
 
@@ -250,13 +287,15 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.citizenId == uid() || isManager());
       allow create: if hasProfile() && validIssueCreate(request.resource.data, issueId);
       allow update: if signedIn() && citizenCancel();
-      allow update: if isManager() && staffStatusChange('issues', issueId);
+      allow update: if isManager() && handlesIssue(resource.data) && staffStatusChange('issues', issueId);
+      allow update: if isManager() && handlesIssue(resource.data) && staffForward();
       allow delete: if false;
 
       match /history/{status} {
         allow read: if signedIn()
           && (get(docPath('issues', issueId)).data.citizenId == uid() || isManager());
         allow create: if isManager()
+          && handlesIssue(get(docPath('issues', issueId)).data)
           && validHistory(request.resource.data, status,
                get(docPath('issues', issueId)).data.status,
                getAfter(docPath('issues', issueId)).data.status);
@@ -294,6 +333,7 @@ service cloud.firestore {
       allow update: if signedIn() && citizenCancel();
       allow update: if managesBuilding(resource.data.buildingId)
         && staffStatusChange('ombudsman', ombudsmanId);
+      allow update: if managesBuilding(resource.data.buildingId) && staffForward();
       allow delete: if false;
 
       match /history/{status} {

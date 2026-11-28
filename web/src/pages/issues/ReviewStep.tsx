@@ -1,4 +1,4 @@
-import { IconMapPin, IconMessage2, IconPhoto } from "@tabler/icons-react";
+import { IconBuildingCommunity, IconMapPin, IconMessage2, IconPhoto } from "@tabler/icons-react";
 import { usePhotoPreview } from "@/components/PhotoPicker";
 import { CATEGORY_ICONS } from "@/components/icons";
 import { categoryOf } from "@/domain/catalog";
@@ -11,10 +11,12 @@ interface ReviewStepProps {
   values: IssueFormValues;
   photo: Blob | null;
   onEdit: (step: number) => void;
+  /** Nome da secretaria escolhida (null: a prefeitura encaminha) */
+  unitName: string | null;
 }
 
 /** Passo 4: tudo o que vai ser enviado, com "Alterar" em cada parte. */
-export function ReviewStep({ values, photo, onEdit }: ReviewStepProps) {
+export function ReviewStep({ values, photo, onEdit, unitName }: ReviewStepProps) {
   const preview = usePhotoPreview(photo);
   const category = values.category ? categoryOf(values.category) : null;
   const CategoryIcon = values.category ? CATEGORY_ICONS[values.category] : IconMessage2;
@@ -26,14 +28,7 @@ export function ReviewStep({ values, photo, onEdit }: ReviewStepProps) {
       icon: <CategoryIcon size={20} />,
       step: 1,
       editName: "o problema",
-      value: category ? (
-        <>
-          <p className={review.reviewStrong}>{category.label}</p>
-          <p className={review.reviewSoft}>Vai para: {category.department}</p>
-        </>
-      ) : (
-        <p>—</p>
-      ),
+      value: category ? <p className={review.reviewStrong}>{category.label}</p> : <p>—</p>,
     },
     {
       key: "local",
@@ -59,6 +54,18 @@ export function ReviewStep({ values, photo, onEdit }: ReviewStepProps) {
           <p className={review.reviewStrong}>{values.title.trim()}</p>
           <p className={review.reviewText}>{values.description.trim()}</p>
         </>
+      ),
+    },
+    {
+      key: "secretaria",
+      label: "Secretaria",
+      icon: <IconBuildingCommunity size={20} />,
+      step: 3,
+      editName: "a secretaria",
+      value: unitName ? (
+        <p className={review.reviewStrong}>{unitName}</p>
+      ) : (
+        <p className={review.reviewSoft}>Não escolhida: a prefeitura encaminha{category ? ` (setor: ${category.department})` : ""}.</p>
       ),
     },
     {

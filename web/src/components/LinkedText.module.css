@@ -1,0 +1,19 @@
+/* Link dentro do texto: sublinhado sempre (não só a cor), com foco bem visível */
+.link {
+  color: light-dark(var(--mantine-color-mata-8), var(--mantine-color-mata-3));
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration-thickness: 2.5px;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--mantine-color-mata-6);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}

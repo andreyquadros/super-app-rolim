@@ -1,6 +1,7 @@
 import type { NewIssueInput } from "@/data/requests";
 import type { IssueCategory } from "@/domain/catalog";
 import { isInsideMunicipality, type LatLng } from "@/domain/geo";
+import type { Building } from "@/domain/types";
 import { lastReachableStep } from "./flow/steps";
 
 export interface IssueFormValues {
@@ -13,6 +14,8 @@ export interface IssueFormValues {
   complement: string;
   title: string;
   description: string;
+  /** Secretaria que vai atender (opcional: sem ela, a prefeitura encaminha) */
+  buildingId: string | null;
 }
 
 export const INITIAL_ISSUE: IssueFormValues = {
@@ -25,6 +28,7 @@ export const INITIAL_ISSUE: IssueFormValues = {
   complement: "",
   title: "",
   description: "",
+  buildingId: null,
 };
 
 /** O problema, o local, os detalhes e a revisão. */
@@ -58,12 +62,16 @@ export function issueReachableStep(values: IssueFormValues): number {
 /** O pedido montado a partir do formulário (a foto entra depois, já enviada). */
 export type IssueDraft = Omit<NewIssueInput, "photoPath">;
 
-/** Monta o pedido; null quando falta o tipo ou o ponto no mapa. */
-export function issueDraft(values: IssueFormValues, id: string): IssueDraft | null {
+/**
+ * Monta o pedido com a secretaria escolhida (`unit`, já conferida na lista);
+ * null quando falta o tipo ou o ponto no mapa.
+ */
+export function issueDraft(values: IssueFormValues, id: string, unit: Pick<Building, "id" | "name"> | null = null): IssueDraft | null {
   const { category, point } = values;
   if (!category || !point) return null;
   return {
     id,
+    unit: unit ? { id: unit.id, name: unit.name } : null,
     title: values.title,
     description: values.description,
     category,

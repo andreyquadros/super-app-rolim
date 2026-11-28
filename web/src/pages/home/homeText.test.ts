@@ -56,6 +56,8 @@ function request(id: string, extra: Partial<Issue> = {}): CitizenRequest {
     lng: 0,
     address: { streetType: "Rua", streetName: "da Escola", number: null, neighborhood: "Centro", complement: null },
     photoPath: null,
+    buildingId: null,
+    buildingName: null,
     ...extra,
   };
 }

@@ -17,6 +17,11 @@ describe("ombudsmanReachableStep", () => {
     expect(ombudsmanReachableStep(initialOmbudsman(TODAY), TODAY)).toBe(1);
   });
 
+  it("abre com o dia e a hora do aparelho", () => {
+    expect(initialOmbudsman(TODAY, "14:05")).toMatchObject({ occurrenceDate: TODAY, occurrenceTime: "14:05" });
+    expect(ombudsmanValidators(TODAY).occurrenceTime("14:05")).toBeNull();
+  });
+
   it("com o assunto escolhido, libera onde e quando", () => {
     expect(ombudsmanReachableStep({ ...initialOmbudsman(TODAY), type: "suggestion" }, TODAY)).toBe(2);
   });

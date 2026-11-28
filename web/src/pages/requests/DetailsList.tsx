@@ -28,7 +28,11 @@ function issueRows(request: Issue): Row[] {
     { icon: CATEGORY_ICONS[request.category], term: "Tipo de problema", value: categoryOf(request.category).label },
     { icon: IconMapPin, term: "Endereço", value: formatAddressLine(request.address) },
     ...(complement ? [{ icon: IconFlag, term: "Ponto de referência", value: complement }] : []),
-    ...(request.department ? [{ icon: IconBuildingCommunity, term: "Setor responsável", value: request.department }] : []),
+    ...(request.buildingName
+      ? [{ icon: IconBuildingCommunity, term: "Secretaria responsável", value: request.buildingName }]
+      : request.department
+        ? [{ icon: IconBuildingCommunity, term: "Setor responsável", value: request.department }]
+        : []),
   ];
 }
 

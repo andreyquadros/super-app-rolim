@@ -5,6 +5,7 @@ import {
   IconHeartHandshake,
   IconMessage2,
   IconMoodSad,
+  IconPaw,
   IconRoad,
   IconTrafficLights,
   IconTrash,
@@ -24,6 +25,7 @@ export const CATEGORY_ICONS: Record<IssueCategory, Icon> = {
   sanitation: IconTrash,
   vegetation: IconTrees,
   signage: IconTrafficLights,
+  animals: IconPaw,
   others: IconDots,
 };
 

@@ -22,7 +22,7 @@ interface PlaceStepProps {
   today: string;
 }
 
-function UnitsError({ onRetry }: { onRetry: () => void }) {
+export function UnitsError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className={flow.error} role="alert">
       <IconAlertTriangle size={20} aria-hidden />
@@ -37,15 +37,19 @@ function UnitsError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** O campo de uma linha corta nomes longos: a unidade escolhida aparece inteira logo abaixo. */
-function ChosenUnit({ unit }: { unit: Building }) {
+/**
+ * O campo de uma linha corta nomes longos: a unidade escolhida aparece inteira
+ * logo abaixo. `note`: uma linha a mais (ex.: "sugerida pelo tipo do problema").
+ */
+export function ChosenUnit({ unit, label = "Unidade escolhida", note }: { unit: Building; label?: string; note?: string }) {
   return (
     <div className={classes.chosen}>
       <IconCircleCheck size={22} stroke={2} aria-hidden />
       <p className={classes.chosenText}>
-        <span className="visually-hidden">Unidade escolhida: </span>
+        <span className="visually-hidden">{label}: </span>
         <span className={classes.chosenName}>{unit.name}</span>
         {unit.address && <span className={classes.chosenAddress}>{unit.address}</span>}
+        {note && <span className={classes.chosenAddress}>{note}</span>}
       </p>
     </div>
   );
@@ -79,7 +83,7 @@ export function PlaceStep({ form, units, loading, error, onRetry, today }: Place
         <div data-narrow>
           <TextInput
             label="Horário"
-            description="Opcional"
+            description="Já vem com a hora de agora. Troque se foi em outro horário (opcional)."
             inputWrapperOrder={["label", "input", "description", "error"]}
             type="time"
             size="lg"

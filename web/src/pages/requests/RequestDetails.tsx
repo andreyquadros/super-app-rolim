@@ -24,7 +24,8 @@ export function RequestDetails({ request }: { request: CitizenRequest }) {
           {request.kind === "issues" ? (
             <>
               <Field label="Tipo">{categoryOf(request.category).label}</Field>
-              <Field label="Setor responsável">{request.department}</Field>
+              <Field label="Setor do tipo">{request.department}</Field>
+              <Field label="Secretaria">{request.buildingName ?? "Sem secretaria (a encaminhar)"}</Field>
               <Field label="Endereço">{formatAddressLine(request.address)}</Field>
               {request.address.complement && <Field label="Referência">{request.address.complement}</Field>}
             </>

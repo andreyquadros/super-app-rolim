@@ -61,7 +61,14 @@ function EditorModal({ editing, onClose }: { editing: CityNotification | "new" |
         <Stack>
           <Select label="Unidade responsável" data={units.map((u) => ({ value: u.id, label: u.name }))} searchable allowDeselect={false} {...form.getInputProps("buildingId")} />
           <TextInput label="Título" maxLength={120} description={`${form.values.title.length}/120 — aparece em destaque no aviso`} {...form.getInputProps("title")} />
-          <Textarea label="Mensagem" autosize minRows={4} maxLength={2000} {...form.getInputProps("body")} />
+          <Textarea
+            label="Mensagem"
+            description="Endereços de sites (https://… ou www.…) viram links clicáveis na tela de avisos do app."
+            autosize
+            minRows={4}
+            maxLength={2000}
+            {...form.getInputProps("body")}
+          />
           <Paper withBorder p="sm" bg="var(--app-paper)">
             <span className="eyebrow">Prévia do aviso</span>
             <Group gap="sm" mt={6} wrap="nowrap" align="flex-start">

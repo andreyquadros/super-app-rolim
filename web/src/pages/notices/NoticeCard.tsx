@@ -1,5 +1,6 @@
 import { IconSpeakerphone } from "@tabler/icons-react";
 import { useId, type CSSProperties } from "react";
+import { LinkedText } from "@/components/LinkedText";
 import { formatDate, relativeTime } from "@/domain/format";
 import type { CityNotification } from "@/domain/types";
 import classes from "./notices.module.css";
@@ -35,7 +36,11 @@ export function NoticeCard({ notice, isNew, index, showDate }: NoticeCardProps) 
         <h3 id={titleId} className={classes.title}>
           {notice.title}
         </h3>
-        {notice.body && <p className={classes.body}>{notice.body}</p>}
+        {notice.body && (
+          <p className={classes.body}>
+            <LinkedText text={notice.body} />
+          </p>
+        )}
       </article>
     </li>
   );

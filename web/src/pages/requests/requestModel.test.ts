@@ -31,6 +31,8 @@ function issue(id: string, status: Issue["status"], extra: Partial<Issue> = {}):
     lng: -61.7,
     address: { streetType: "Rua", streetName: "da Escola", number: "300", neighborhood: "Centro", complement: null },
     photoPath: null,
+    buildingId: null,
+    buildingName: null,
     ...extra,
   };
 }

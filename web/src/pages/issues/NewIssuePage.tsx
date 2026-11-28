@@ -1,10 +1,13 @@
 import { useForm, type UseFormReturnType } from "@mantine/form";
 import { IconWifiOff } from "@tabler/icons-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { SubmittedPanel } from "@/components/SubmittedPanel";
 import { uploadIssuePhoto } from "@/data/files";
 import { createIssue, newIssueId } from "@/data/requests";
+import { suggestedUnit } from "@/domain/catalog";
+import type { Building } from "@/domain/types";
 import { useOnline } from "@/hooks/useOnline";
+import { usePublicUnits, type PublicUnits } from "@/hooks/usePublicUnits";
 import { CategoryStep } from "./CategoryStep";
 import { DetailsStep } from "./DetailsStep";
 import { FlowFrame } from "./flow/FlowFrame";
@@ -24,16 +27,41 @@ const LEADS = [
 
 const PHOTO_NEEDS_ONLINE = "Para enviar foto é preciso estar conectado. Remova a foto ou tente quando tiver internet.";
 const SEND_FAILED = "Não foi possível enviar. Verifique a conexão e tente novamente.";
+const UNIT_AGAIN = "A secretaria escolhida saiu da lista. Escolha outra ou deixe em branco antes de enviar.";
 
 type IssueForm = UseFormReturnType<IssueFormValues>;
 
-/** Checagem final: campos válidos e, com foto, internet para enviá-la. */
-function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean): Prepared<IssueDraft> {
+/** Checagem final: campos válidos, a secretaria ainda na lista e, com foto, internet para enviá-la. */
+function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean, units: readonly Building[]): Prepared<IssueDraft> {
   if (form.validate().hasErrors) return { error: REVIEW_FIELDS };
-  const draft = issueDraft(form.values, id);
+  const { buildingId } = form.values;
+  const unit = buildingId ? (units.find((b) => b.id === buildingId) ?? null) : null;
+  if (buildingId && !unit) return { error: UNIT_AGAIN };
+  const draft = issueDraft(form.values, id, unit);
   if (!draft) return { error: REVIEW_FIELDS };
   if (photo && !online) return { error: PHOTO_NEEDS_ONLINE };
   return { payload: draft };
+}
+
+/**
+ * A secretaria vem escolhida pelo tipo do problema (o animal vai para o Meio
+ * Ambiente) até a pessoa escolher outra ou apagar: depois disso vale a dela.
+ */
+function useUnitChoice(form: IssueForm, units: readonly Building[]) {
+  const [chosenByHand, setChosenByHand] = useState(false);
+  const category = form.values.category;
+  const suggestion = category ? (suggestedUnit(category, units)?.id ?? null) : null;
+  useEffect(() => {
+    if (!chosenByHand && form.getValues().buildingId !== suggestion) form.setFieldValue("buildingId", suggestion);
+    // `form` é estável: reage à sugestão e à escolha da pessoa
+  }, [suggestion, chosenByHand]); // eslint-disable-line react-hooks/exhaustive-deps
+  return {
+    suggested: !chosenByHand && suggestion !== null && form.values.buildingId === suggestion,
+    choose: (id: string | null) => {
+      setChosenByHand(true);
+      form.setFieldValue("buildingId", id);
+    },
+  };
 }
 
 function OfflineNote({ photo, onRemovePhoto }: { photo: Blob | null; onRemovePhoto: () => void }) {
@@ -62,10 +90,12 @@ interface IssueStepsProps {
   photo: Blob | null;
   onPhotoChange: (photo: Blob | null) => void;
   online: boolean;
+  units: PublicUnits;
+  unitChoice: ReturnType<typeof useUnitChoice>;
 }
 
 /** Conteúdo do passo atual. */
-function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online }: IssueStepsProps) {
+function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, units, unitChoice }: IssueStepsProps) {
   const { step, move } = wizard;
   const last = step === ISSUE_TOTAL_STEPS;
   return (
@@ -81,8 +111,19 @@ function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online }: I
         />
       )}
       {step === 2 && <LocationStep form={form} />}
-      {step === 3 && <DetailsStep form={form} photo={photo} onPhotoChange={onPhotoChange} onError={wizard.setError} online={online} />}
-      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} />}
+      {step === 3 && (
+        <DetailsStep
+          form={form}
+          photo={photo}
+          onPhotoChange={onPhotoChange}
+          onError={wizard.setError}
+          online={online}
+          units={units}
+          unitSuggested={unitChoice.suggested}
+          onUnitChange={unitChoice.choose}
+        />
+      )}
+      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={units.units.find((b) => b.id === form.values.buildingId)?.name ?? null} />}
       {last && !online && <OfflineNote photo={photo} onRemovePhoto={() => onPhotoChange(null)} />}
     </>
   );
@@ -95,6 +136,8 @@ export default function NewIssuePage() {
   const issueId = useMemo(() => newIssueId(), []);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const form = useForm<IssueFormValues>({ initialValues: INITIAL_ISSUE, validate: issueValidators });
+  const units = usePublicUnits();
+  const unitChoice = useUnitChoice(form, units.units);
   const wizard = useFlow({
     form,
     total: ISSUE_TOTAL_STEPS,
@@ -106,7 +149,7 @@ export default function NewIssuePage() {
 
   const submit = () =>
     void wizard.send(
-      () => prepareIssue(form, issueId, photo, online),
+      () => prepareIssue(form, issueId, photo, online, units.units),
       async (draft, author) => {
         const photoPath = photo ? await uploadIssuePhoto(author.uid, issueId, photo) : null;
         return createIssue({ ...draft, photoPath }, author);
@@ -121,7 +164,16 @@ export default function NewIssuePage() {
 
   return (
     <FlowFrame flow={wizard} headingId={headingId} question={QUESTIONS[wizard.step - 1]} lead={LEADS[wizard.step - 1]} onSubmit={submit}>
-      <IssueSteps wizard={wizard} form={form} headingId={headingId} photo={photo} onPhotoChange={setPhoto} online={online} />
+      <IssueSteps
+        wizard={wizard}
+        form={form}
+        headingId={headingId}
+        photo={photo}
+        onPhotoChange={setPhoto}
+        online={online}
+        units={units}
+        unitChoice={unitChoice}
+      />
     </FlowFrame>
   );
 }

@@ -83,6 +83,9 @@ export interface Issue extends RequestBase {
   lng: number;
   address: Address;
   photoPath: string | null;
+  /** Secretaria que atende (escolhida pelo cidadão ou encaminhada pela equipe); null = a prefeitura encaminha */
+  buildingId: string | null;
+  buildingName: string | null;
 }
 
 export interface Ombudsman extends RequestBase {

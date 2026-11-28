@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAddressLine, formatDate, formatDateTime, formatOccurrence } from "./format";
+import { formatAddressLine, formatDate, formatDateTime, formatOccurrence, toIsoDate, toTimeOfDay } from "./format";
 
 describe("datas", () => {
   const at = new Date(2026, 9, 13, 1, 1);
@@ -36,5 +36,13 @@ describe("formatAddressLine", () => {
   it("omite número e bairro vazios e apara espaços", () => {
     expect(formatAddressLine({ streetType: "Rua", streetName: " Exemplo ", number: " ", neighborhood: "" })).toBe("Rua Exemplo");
     expect(formatAddressLine({ streetType: "Rua", streetName: "Exemplo", number: null, neighborhood: "Centro" })).toBe("Rua Exemplo · Centro");
+  });
+});
+
+describe("dia e hora do aparelho para os campos", () => {
+  it("data AAAA-MM-DD e hora HH:MM com zero à esquerda", () => {
+    const at = new Date(2026, 0, 5, 7, 3);
+    expect(toIsoDate(at)).toBe("2026-01-05");
+    expect(toTimeOfDay(at)).toBe("07:03");
   });
 });

@@ -22,8 +22,9 @@ export const OMBUDSMAN_STEP_FIELDS: ReadonlyArray<ReadonlyArray<keyof OmbudsmanF
   ["title", "description"],
 ];
 
-export function initialOmbudsman(today: string): OmbudsmanFormValues {
-  return { type: "", buildingId: null, occurrenceDate: today, occurrenceTime: "", title: "", description: "" };
+/** O dia e a hora do aparelho já preenchidos (a pessoa troca se foi em outro momento). */
+export function initialOmbudsman(today: string, now = ""): OmbudsmanFormValues {
+  return { type: "", buildingId: null, occurrenceDate: today, occurrenceTime: now, title: "", description: "" };
 }
 
 /** Regras do formulário; `today` no formato AAAA-MM-DD limita a data do ocorrido. */

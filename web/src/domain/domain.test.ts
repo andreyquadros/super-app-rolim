@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CITY_CENTER } from "@/config/city";
-import { categoryOf, splitStreet } from "./catalog";
+import { categoryOf, suggestedUnit, splitStreet } from "./catalog";
 import { formatCpf, formatPhone, isValidCpf, isValidPhone, maskCpf, onlyDigits } from "./documents";
 import { firstName, greeting, relativeTime, toIsoDate } from "./format";
 import { distanceMeters, formatDistance, isInsideMunicipality, pointInPolygon } from "./geo";
@@ -117,5 +117,28 @@ describe("catálogo e formatação", () => {
     expect(greeting(new Date(2026, 9, 18, 14))).toBe("Boa tarde");
     expect(firstName(" Maria  Souza")).toBe("Maria");
     expect(toIsoDate(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("secretaria sugerida pelo tipo do problema", () => {
+  const units = [
+    { id: "semed", name: "SEMED" },
+    { id: "semmadu", name: "Secretaria Municipal de Meio Ambiente - SEMMADU" },
+    { id: "semosp", name: "Secretaria de Obras e Serviços Públicos" },
+  ];
+
+  it("animal na rua vai para o Meio Ambiente, sem depender de acento ou caixa", () => {
+    expect(suggestedUnit("animals", units)?.id).toBe("semmadu");
+    expect(suggestedUnit("animals", [{ id: "x", name: "Bem-Estar Animal" }])?.id).toBe("x");
+  });
+
+  it("buraco vai para Obras; sem secretaria parecida, nenhuma", () => {
+    expect(suggestedUnit("pavement", units)?.id).toBe("semosp");
+    expect(suggestedUnit("lighting", units)).toBeNull();
+    expect(suggestedUnit("others", units)).toBeNull();
+  });
+
+  it("o tipo novo tem o setor do Meio Ambiente", () => {
+    expect(categoryOf("animals").department).toBe("Secretaria de Meio Ambiente");
   });
 });

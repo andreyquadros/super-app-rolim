@@ -73,6 +73,12 @@ export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Hora local no formato HH:MM (para inputs type="time"). */
+export function toTimeOfDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function daysBetween(start: Date, end: Date): number {
   return Math.max(0, (end.getTime() - start.getTime()) / (24 * 3600 * 1000));
 }

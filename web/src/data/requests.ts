@@ -14,7 +14,7 @@ import {
 import { categoryOf, type IssueCategory, type OmbudsmanType } from "@/domain/catalog";
 import { makeProtocol } from "@/domain/protocol";
 import { isRequestStatus, type RequestStatus } from "@/domain/status";
-import type { Actor, Address, CitizenRequest, HistoryEntry, Issue, Note, Ombudsman, RequestKind } from "@/domain/types";
+import type { Actor, Address, Building, CitizenRequest, HistoryEntry, Issue, Note, Ombudsman, RequestKind } from "@/domain/types";
 import { db } from "@/lib/firebase";
 import { num, optionalStr, str, toDate } from "./convert";
 import { chunk, mergeWatchers, watchDoc, watchQuery, type Watcher } from "./watch";
@@ -63,6 +63,8 @@ export function parseIssue(id: string, d: DocumentData): Issue {
     lng: num(d.lng),
     address: parseAddress(d.address),
     photoPath: optionalStr(d.photoPath),
+    buildingId: optionalStr(d.buildingId),
+    buildingName: optionalStr(d.buildingName),
   };
 }
 
@@ -148,6 +150,8 @@ export interface NewIssueInput {
   lng: number;
   address: Address;
   photoPath: string | null;
+  /** Secretaria escolhida pelo cidadão (null: a prefeitura encaminha) */
+  unit: Pick<Building, "id" | "name"> | null;
 }
 
 /** Gera um id antes do envio para que a foto possa ser gravada na pasta certa. */
@@ -192,6 +196,8 @@ export function createIssue(input: NewIssueInput, citizen: Actor): Created {
       complement: input.address.complement?.trim() || null,
     },
     photoPath: input.photoPath,
+    buildingId: input.unit?.id ?? null,
+    buildingName: input.unit?.name ?? null,
     ...requestStamps(citizen),
   });
   return { id: input.id, protocol, committed };
@@ -267,6 +273,36 @@ export async function changeStatus(request: CitizenRequest, input: StatusChangeI
       at: serverTimestamp(),
     });
   }
+  await batch.commit();
+}
+
+/** Até onde vai a justificativa do encaminhamento (a nota inteira cabe em 1000) */
+export const FORWARD_REASON_MAX = 500;
+
+/** O texto da observação interna que registra o encaminhamento */
+export function forwardNoteText(from: string | null, to: string, reason: string | null): string {
+  const origin = from ? `de ${from} ` : "";
+  const why = reason?.trim() ? ` Motivo: ${reason.trim().slice(0, FORWARD_REASON_MAX)}` : "";
+  return `Encaminhada ${origin}para ${to}.${why}`;
+}
+
+/**
+ * Passa a solicitação para outra secretaria (unidade pública), com a
+ * observação interna que conta de onde veio, no mesmo lote.
+ */
+export async function forwardRequest(request: CitizenRequest, to: Pick<Building, "id" | "name">, reason: string | null, actor: Actor): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, request.kind, request.id), {
+    buildingId: to.id,
+    buildingName: to.name,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(collection(db, request.kind, request.id, "notes")), {
+    text: forwardNoteText(request.buildingName || null, to.name, reason),
+    byUid: actor.uid,
+    byName: actor.name,
+    at: serverTimestamp(),
+  });
   await batch.commit();
 }
 

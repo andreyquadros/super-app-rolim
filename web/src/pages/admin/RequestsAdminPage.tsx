@@ -9,9 +9,10 @@ import { RequestCard, requestSubtitle } from "@/components/RequestCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { categoryOf, ISSUE_CATEGORIES, OMBUDSMAN_TYPES, ombudsmanTypeOf } from "@/domain/catalog";
 import { formatDate, relativeTime } from "@/domain/format";
+import { isMineToHandle } from "@/domain/handling";
 import { isOpenStatus, REQUEST_STATUSES, STATUS_META } from "@/domain/status";
-import type { CitizenRequest, RequestKind } from "@/domain/types";
-import { useAdminRequests } from "@/hooks/useAdminData";
+import type { Building, CitizenRequest, RequestKind } from "@/domain/types";
+import { useAdminRequests, useBuildings } from "@/hooks/useAdminData";
 import classes from "./admin.module.css";
 import { ReviewDrawer } from "./ReviewDrawer";
 import { useFitsWidth } from "./useFitsWidth";
@@ -33,6 +34,31 @@ function matches(request: CitizenRequest, term: string): boolean {
 
 function typeLabel(request: CitizenRequest): string {
   return request.kind === "issues" ? categoryOf(request.category).label : ombudsmanTypeOf(request.type).label;
+}
+
+/** "Que eu atendo", "Sem secretaria" ou uma unidade (o id dela). */
+type UnitFilter = "all" | "mine" | "none" | (string & {});
+
+/** O servidor abre a zeladoria nos pedidos que ele atende; o administrador, em todos. */
+function defaultUnitFilter(kind: RequestKind, scope: string[] | null): UnitFilter {
+  return kind === "issues" && scope !== null ? "mine" : "all";
+}
+
+function matchesUnit(request: CitizenRequest, filter: UnitFilter, scope: string[] | null): boolean {
+  if (filter === "all") return true;
+  if (filter === "mine") return isMineToHandle(request, scope);
+  if (filter === "none") return !request.buildingId;
+  return request.buildingId === filter;
+}
+
+function unitOptions(kind: RequestKind, scope: string[] | null, units: readonly Building[]) {
+  const visible = kind === "ombudsman" && scope !== null ? units.filter((b) => scope.includes(b.id)) : units;
+  return [
+    { value: "all", label: kind === "issues" ? "Todas as secretarias" : "Todas as unidades" },
+    ...(kind === "issues" && scope !== null ? [{ value: "mine", label: "Que eu atendo" }] : []),
+    ...(kind === "issues" ? [{ value: "none", label: "Sem secretaria" }] : []),
+    ...visible.map((b) => ({ value: b.id, label: b.name })),
+  ];
 }
 
 /** Largura que a tabela pede (760 px no texto padrão); abaixo disso, cartões. */
@@ -70,7 +96,8 @@ function RequestsTable({ kind, items, onOpen }: RequestsTableProps) {
                   {r.title}
                 </Text>
                 <Text size="xs" c="dimmed">
-                  {typeLabel(r)} · {r.citizenName}
+                  {typeLabel(r)}
+                  {r.kind === "issues" && ` · ${r.buildingName ?? "Sem secretaria"}`} · {r.citizenName}
                 </Text>
               </Table.Td>
               <Table.Td>
@@ -102,6 +129,8 @@ export default function RequestsAdminPage({ kind }: { kind: RequestKind }) {
   const type = params.get("tipo");
   const term = params.get("q") ?? "";
   const selectedId = params.get("id");
+  const unit: UnitFilter = params.get("secretaria") ?? defaultUnitFilter(kind, buildingScope);
+  const { data: units } = useBuildings("PUBLIC");
 
   const update = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -116,9 +145,10 @@ export default function RequestsAdminPage({ kind }: { kind: RequestKind }) {
         if (scope === "open" && !isOpenStatus(r.status)) return false;
         if (scope !== "open" && scope !== "all" && r.status !== scope) return false;
         if (type && (r.kind === "issues" ? r.category : r.type) !== type) return false;
+        if (!matchesUnit(r, unit, buildingScope)) return false;
         return matches(r, term);
       }),
-    [data, scope, type, term],
+    [data, scope, type, term, unit, buildingScope],
   );
   const selected = (data ?? []).find((r) => r.id === selectedId) ?? null;
   const typeOptions = (kind === "issues" ? ISSUE_CATEGORIES : OMBUDSMAN_TYPES).map((t) => ({ value: t.value, label: t.label }));
@@ -150,6 +180,15 @@ export default function RequestsAdminPage({ kind }: { kind: RequestKind }) {
           />
         )}
         <Select placeholder="Todos os tipos" w={220} clearable value={type} onChange={(v) => update("tipo", v)} data={typeOptions} />
+        <Select
+          aria-label={kind === "issues" ? "Secretaria" : "Unidade"}
+          w={240}
+          searchable
+          allowDeselect={false}
+          value={unit}
+          onChange={(v) => update("secretaria", v === defaultUnitFilter(kind, buildingScope) ? null : v)}
+          data={unitOptions(kind, buildingScope, (units ?? []).filter((b) => b.active || b.id === unit))}
+        />
         <TextInput
           placeholder="Protocolo, título, nome ou bairro"
           leftSection={<IconSearch size={16} />}

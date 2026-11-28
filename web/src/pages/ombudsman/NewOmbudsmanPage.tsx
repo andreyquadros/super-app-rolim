@@ -3,13 +3,12 @@ import { IconWifiOff } from "@tabler/icons-react";
 import { useId, useMemo, useState } from "react";
 import { SubmittedPanel } from "@/components/SubmittedPanel";
 import { CONTACTS } from "@/config/city";
-import { watchBuildings } from "@/data/buildings";
 import { createOmbudsman, type NewOmbudsmanInput } from "@/data/requests";
 import { onlyDigits } from "@/domain/documents";
-import { toIsoDate } from "@/domain/format";
+import { toIsoDate, toTimeOfDay } from "@/domain/format";
 import type { Building } from "@/domain/types";
 import { useOnline } from "@/hooks/useOnline";
-import { useWatch } from "@/hooks/useWatch";
+import { usePublicUnits, type PublicUnits } from "@/hooks/usePublicUnits";
 import { FlowFrame } from "@/pages/issues/flow/FlowFrame";
 import flowCss from "@/pages/issues/flow/flow.module.css";
 import { REVIEW_FIELDS, useFlow, type Flow, type Prepared } from "@/pages/issues/flow/useFlow";
@@ -39,20 +38,7 @@ const SEND_FAILED = "Não foi possível enviar. Tente novamente.";
 
 type OmbudsmanForm = UseFormReturnType<OmbudsmanFormValues>;
 
-interface Units {
-  units: Building[];
-  loading: boolean;
-  error: string | null;
-  retry: () => void;
-}
-
-/** Unidades públicas ativas, para escolher onde foi o atendimento. */
-function usePublicUnits(): Units {
-  const watcher = useMemo(() => watchBuildings("PUBLIC"), []);
-  const { data, loading, error, retry } = useWatch(watcher);
-  const units = useMemo(() => (data ?? []).filter((b) => b.active), [data]);
-  return { units, loading, error, retry };
-}
+type Units = PublicUnits;
 
 /** Checagem final: campos válidos e a unidade ainda na lista. */
 function prepareOmbudsman(form: OmbudsmanForm, unit: Building | null): Prepared<NewOmbudsmanInput> {
@@ -117,10 +103,12 @@ function OmbudsmanSteps({ wizard, form, units, unit, today, online }: OmbudsmanS
 export default function NewOmbudsmanPage() {
   const online = useOnline();
   const headingId = useId();
-  const [today] = useState(() => toIsoDate(new Date()));
+  // Dia e hora do aparelho ao abrir: o "Horário" já vem preenchido, como a data
+  const [opened] = useState(() => new Date());
+  const today = toIsoDate(opened);
   const validators = useMemo(() => ombudsmanValidators(today), [today]);
   const units = usePublicUnits();
-  const form = useForm<OmbudsmanFormValues>({ initialValues: initialOmbudsman(today), validate: validators });
+  const form = useForm<OmbudsmanFormValues>({ initialValues: initialOmbudsman(today, toTimeOfDay(opened)), validate: validators });
   const wizard = useFlow({
     form,
     total: OMBUDSMAN_TOTAL_STEPS,

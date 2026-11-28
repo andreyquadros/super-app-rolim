@@ -36,7 +36,15 @@ async function seedDoc(path: string, data: Record<string, unknown>) {
   });
 }
 
-function statusChange(firestore: Firestore, collectionName: string, id: string, from: string, to: string, response: string | null) {
+function statusChange(
+  firestore: Firestore,
+  collectionName: string,
+  id: string,
+  from: string,
+  to: string,
+  response: string | null,
+  by: { uid: string; name: string } = { uid: UIDS.servant, name: "Servidora Ana" },
+) {
   const batch = writeBatch(firestore);
   batch.update(doc(firestore, collectionName, id), {
     status: to,
@@ -48,12 +56,29 @@ function statusChange(firestore: Firestore, collectionName: string, id: string, 
     from,
     to,
     officialResponse: response,
-    byUid: UIDS.servant,
-    byName: "Servidora Ana",
+    byUid: by.uid,
+    byName: by.name,
     at: serverTimestamp(),
   });
   return batch;
 }
+
+const ROOT = { uid: UIDS.root, name: "Admin Geral" };
+
+/** Encaminhamento: a unidade nova e a observação interna no mesmo lote. */
+function forward(firestore: Firestore, collectionName: string, id: string, buildingId: string, buildingName: string, by: { uid: string; name: string }) {
+  const batch = writeBatch(firestore);
+  batch.update(doc(firestore, collectionName, id), { buildingId, buildingName, updatedAt: serverTimestamp() });
+  batch.set(doc(collection(firestore, collectionName, id, "notes")), {
+    text: `Encaminhada para ${buildingName}.`,
+    byUid: by.uid,
+    byName: by.name,
+    at: serverTimestamp(),
+  });
+  return batch;
+}
+
+const ANA = { uid: UIDS.servant, name: "Servidora Ana" };
 
 describe("cadastro do cidadão", () => {
   const profile = (uid: string, cpf: string) => ({
@@ -350,7 +375,71 @@ describe("zeladoria", () => {
   });
 });
 
+describe("zeladoria com secretaria", () => {
+  const withUnit = (buildingId: string, buildingName: string) => ({ ...newIssue(UIDS.citizen, "Maria Cidadã"), buildingId, buildingName });
+
+  it("cidadão escolhe uma secretaria pública ativa, ou nenhuma", async () => {
+    const ref = (id: string) => doc(db(UIDS.citizen), "issues", id);
+    const issue = (id: string, extra: Record<string, unknown>) => ({ ...newIssue(UIDS.citizen, "Maria Cidadã", id), ...extra });
+    await assertSucceeds(setDoc(ref("i1"), issue("i1", { buildingId: BUILDINGS.ubs, buildingName: "UBS Centro" })));
+    await assertSucceeds(setDoc(ref("i2"), issue("i2", { buildingId: null, buildingName: null })));
+    await assertFails(setDoc(ref("i3"), issue("i3", { buildingId: BUILDINGS.pharmacy, buildingName: "Farmácia Exemplo" })));
+    await assertFails(setDoc(ref("i4"), issue("i4", { buildingId: BUILDINGS.ubs, buildingName: "Gabinete do Prefeito" })));
+    await assertFails(setDoc(ref("i5"), issue("i5", { buildingId: BUILDINGS.ubs })));
+    await assertFails(setDoc(ref("i6"), issue("i6", { buildingId: null, buildingName: "UBS Centro" })));
+    await assertFails(setDoc(ref("i7"), issue("i7", { buildingId: "nao-existe", buildingName: "Nada" })));
+  });
+
+  it("animal na rua vai para o Meio Ambiente", async () => {
+    const ref = doc(db(UIDS.citizen), "issues", "issue-1");
+    const base = newIssue(UIDS.citizen, "Maria Cidadã");
+    await assertFails(setDoc(ref, { ...base, category: "animals", department: "Iluminação Pública" }));
+    await assertSucceeds(setDoc(ref, { ...base, category: "animals", department: "Secretaria de Meio Ambiente" }));
+  });
+
+  it("só a equipe da secretaria responde o pedido dela", async () => {
+    await seedDoc("issues/ubs", withUnit(BUILDINGS.ubs, "UBS Centro"));
+    await seedDoc("issues/hosp", withUnit(BUILDINGS.hospital, "Hospital Municipal"));
+    await assertSucceeds(getDoc(doc(db(UIDS.servant), "issues", "hosp")));
+    await assertSucceeds(statusChange(db(UIDS.servant), "issues", "ubs", "RECEIVED", "UNDER_ANALYSIS", null).commit());
+    await assertFails(statusChange(db(UIDS.servant), "issues", "hosp", "RECEIVED", "UNDER_ANALYSIS", null).commit());
+    await assertSucceeds(statusChange(db(UIDS.root), "issues", "hosp", "RECEIVED", "UNDER_ANALYSIS", null, ROOT).commit());
+  });
+
+  it("quem atende encaminha para outra secretaria e deixa de responder", async () => {
+    await seedDoc("issues/issue-1", newIssue(UIDS.citizen, "Maria Cidadã"));
+    await assertSucceeds(forward(db(UIDS.servant), "issues", "issue-1", BUILDINGS.hospital, "Hospital Municipal", ANA).commit());
+    await assertFails(statusChange(db(UIDS.servant), "issues", "issue-1", "RECEIVED", "UNDER_ANALYSIS", null).commit());
+    await assertFails(forward(db(UIDS.servant), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", ANA).commit());
+    await assertSucceeds(forward(db(UIDS.root), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", ROOT).commit());
+  });
+
+  it("encaminhamento só para unidade pública, com o nome dela, sem mexer em mais nada", async () => {
+    await seedDoc("issues/issue-1", newIssue(UIDS.citizen, "Maria Cidadã"));
+    const firestore = db(UIDS.servant);
+    const ref = doc(firestore, "issues", "issue-1");
+    await assertFails(forward(firestore, "issues", "issue-1", BUILDINGS.pharmacy, "Farmácia Exemplo", ANA).commit());
+    await assertFails(forward(firestore, "issues", "issue-1", BUILDINGS.ubs, "Outro nome", ANA).commit());
+    await assertFails(updateDoc(ref, { buildingId: BUILDINGS.ubs, buildingName: "UBS Centro", status: "RESOLVED", updatedAt: serverTimestamp() }));
+    await assertFails(forward(db(UIDS.citizen), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", { uid: UIDS.citizen, name: "Maria Cidadã" }).commit());
+  });
+
+  it("pedido finalizado não é encaminhado", async () => {
+    await seedDoc("issues/issue-1", { ...newIssue(UIDS.citizen, "Maria Cidadã"), status: "RESOLVED" });
+    await assertFails(forward(db(UIDS.servant), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", ANA).commit());
+  });
+});
+
 describe("ouvidoria", () => {
+  it("servidor encaminha a ouvidoria da sua unidade para outra", async () => {
+    await seedDoc("ombudsman/ubs", newOmbudsman(UIDS.citizen, "Maria Cidadã", BUILDINGS.ubs, "UBS Centro"));
+    await seedDoc("ombudsman/hosp", newOmbudsman(UIDS.citizen, "Maria Cidadã", BUILDINGS.hospital, "Hospital Municipal"));
+    await assertFails(forward(db(UIDS.servant), "ombudsman", "hosp", BUILDINGS.ubs, "UBS Centro", ANA).commit());
+    await assertFails(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.funeral, "Funerária Exemplo", ANA).commit());
+    await assertSucceeds(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.hospital, "Hospital Municipal", ANA).commit());
+    await assertFails(getDoc(doc(db(UIDS.servant), "ombudsman", "ubs")));
+  });
+
   it("só aceita unidades públicas", async () => {
     await assertSucceeds(
       setDoc(doc(db(UIDS.citizen), "ombudsman", "o1"), newOmbudsman(UIDS.citizen, "Maria Cidadã", BUILDINGS.ubs, "UBS Centro")),

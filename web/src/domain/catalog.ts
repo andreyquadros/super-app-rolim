@@ -7,10 +7,34 @@ export const ISSUE_CATEGORIES = [
   { value: "sanitation", label: "Limpeza e saneamento", hint: "Lixo, entulho, esgoto, bueiro", department: "Limpeza Urbana e Saneamento" },
   { value: "vegetation", label: "Mato e árvores", hint: "Terreno com mato alto, poda, árvore caída", department: "Parques e Jardins" },
   { value: "signage", label: "Sinalização e trânsito", hint: "Placa, faixa, semáforo", department: "Trânsito" },
+  { value: "animals", label: "Animais na rua", hint: "Animal perdido, abandonado ou ferido", department: "Secretaria de Meio Ambiente" },
   { value: "others", label: "Outro problema", hint: "Algo que não está na lista", department: "Secretaria de Administração" },
 ] as const;
 
 export type IssueCategory = (typeof ISSUE_CATEGORIES)[number]["value"];
+
+/**
+ * Pedaços do nome das secretarias que costumam cuidar de cada tipo de
+ * problema, sem acento e em minúsculas. A primeira unidade cujo nome tiver um
+ * deles vem escolhida no pedido (o cidadão pode trocar).
+ */
+const UNIT_HINTS: Readonly<Record<IssueCategory, readonly string[]>> = {
+  lighting: ["iluminacao"],
+  pavement: ["obras"],
+  sanitation: ["limpeza", "saneamento"],
+  vegetation: ["parques", "jardins"],
+  signage: ["transito"],
+  animals: ["meio ambiente", "semmadu", "semadu", "bem-estar animal", "bem estar animal"],
+  others: [],
+};
+
+const plain = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** A secretaria que costuma cuidar deste tipo de problema, entre as cadastradas (ou null). */
+export function suggestedUnit<U extends { name: string }>(category: IssueCategory, units: readonly U[]): U | null {
+  const hints = UNIT_HINTS[category];
+  return units.find((unit) => hints.some((hint) => plain(unit.name).includes(hint))) ?? null;
+}
 
 export const OMBUDSMAN_TYPES = [
   { value: "compliment", label: "Elogio", tone: "positive" },

@@ -1,4 +1,4 @@
-import { Anchor, Button, Divider, Drawer, Group, Paper, Skeleton, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Divider, Drawer, Group, Paper, Skeleton, Stack, Text, Textarea, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconBrandWhatsapp, IconMail } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
@@ -9,10 +9,13 @@ import { watchProfile } from "@/data/people";
 import { addNote, watchHistory, watchNotes } from "@/data/requests";
 import { formatPhone, whatsappLink } from "@/domain/documents";
 import { formatDateTime } from "@/domain/format";
+import { canHandle } from "@/domain/handling";
+import { isOpenStatus } from "@/domain/status";
 import type { CitizenRequest } from "@/domain/types";
 import { useWatch } from "@/hooks/useWatch";
 import { errorMessage } from "@/lib/errors";
 import { RequestDetails } from "@/pages/requests/RequestDetails";
+import { ForwardPanel } from "./ForwardPanel";
 import { StatusChangeForm } from "./StatusChangeForm";
 
 function CitizenContact({ uid, name }: { uid: string; name: string }) {
@@ -87,6 +90,19 @@ function InternalNotes({ request }: { request: CitizenRequest }) {
   );
 }
 
+/** A situação só muda pela equipe que atende o pedido (as regras recusam o resto). */
+function StatusArea({ request }: { request: CitizenRequest }) {
+  const { isManager, buildingScope } = useAuth();
+  if (canHandle(request, isManager, buildingScope) || !isOpenStatus(request.status)) {
+    return <StatusChangeForm key={`${request.id}-${request.status}`} request={request} />;
+  }
+  return (
+    <Alert color="gray" variant="light">
+      Este pedido é de {request.buildingName}. Só a equipe dessa secretaria atualiza a situação e responde ao cidadão.
+    </Alert>
+  );
+}
+
 interface ReviewDrawerProps {
   request: CitizenRequest | null;
   onClose: () => void;
@@ -119,7 +135,8 @@ export function ReviewDrawer({ request, onClose }: ReviewDrawerProps) {
         <Stack gap="lg">
           <Title order={2}>{current.title}</Title>
           <CitizenContact uid={current.citizenId} name={current.citizenName} />
-          <StatusChangeForm key={`${current.id}-${current.status}`} request={current} />
+          <StatusArea request={current} />
+          <ForwardPanel request={current} />
           <div>
             <Title order={3} fz="md" mb="sm">
               Histórico
