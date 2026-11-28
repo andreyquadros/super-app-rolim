@@ -35,11 +35,22 @@ const UNIT_AGAIN = "A secretaria escolhida saiu da lista. Escolha outra ou deixe
 
 type IssueForm = UseFormReturnType<IssueFormValues>;
 
-/** Checagem final: campos válidos, a secretaria ainda na lista e, com foto, internet para enviá-la. */
-function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean, units: readonly Building[]): Prepared<IssueDraft> {
+interface UnitPick {
+  units: readonly Building[];
+  /** A secretaria à vista é só a sugestão do tipo (a pessoa não escolheu) */
+  suggested: boolean;
+}
+
+/**
+ * Checagem final: campos válidos, a secretaria ainda na lista e, com foto,
+ * internet para enviá-la. Sem internet, a secretaria só sugerida fica de fora:
+ * a lista pode ser velha (do aparelho) e uma unidade renomeada ou desativada
+ * faria o servidor recusar o pedido na sincronização, sem ninguém ver.
+ */
+function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean, pick: UnitPick): Prepared<IssueDraft> {
   if (form.validate().hasErrors) return { error: REVIEW_FIELDS };
-  const { buildingId } = form.values;
-  const unit = buildingId ? (units.find((b) => b.id === buildingId) ?? null) : null;
+  const buildingId = !online && pick.suggested ? null : form.values.buildingId;
+  const unit = buildingId ? (pick.units.find((b) => b.id === buildingId) ?? null) : null;
   if (buildingId && !unit) return { error: UNIT_AGAIN };
   const draft = issueDraft(form.values, id, unit);
   if (!draft) return { error: REVIEW_FIELDS };
@@ -87,6 +98,12 @@ function OfflineNote({ photo, onRemovePhoto }: { photo: Blob | null; onRemovePho
   );
 }
 
+/** A secretaria que vai no pedido, como a revisão mostra (sem internet, a só sugerida não vai: prepareIssue) */
+function reviewedUnit(buildingId: string | null, units: readonly Building[], online: boolean, suggested: boolean): string | null {
+  if (!buildingId || (!online && suggested)) return null;
+  return units.find((b) => b.id === buildingId)?.name ?? null;
+}
+
 /** O passo do mapa e do endereço */
 const LOCATION_STEP = 2;
 
@@ -106,13 +123,27 @@ function revealMap(root: HTMLElement | null) {
  */
 function useLocationCheck(locator: IssueLocator, root: RefObject<HTMLDivElement | null>) {
   const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
+  // A oferta de levar o marcador pela qual o Continuar já parou uma vez
+  const offerShown = useRef<string | null>(null);
+  const stop = () => {
+    stoppedAt.current = performance.now();
+    window.requestAnimationFrame(() => revealMap(root.current));
+    return false;
+  };
   const check = async (): Promise<boolean> => {
-    const outcome = await locator.settle(locator.query());
-    if (outcome === "moved") {
-      stoppedAt.current = performance.now();
-      window.requestAnimationFrame(() => revealMap(root.current));
+    // Espera a rua mesmo com o marcador do GPS ou do toque: ela não o move, mas pode oferecer levá-lo
+    const outcome = await locator.settle(locator.query(), undefined, { waitForSearch: true });
+    if (outcome === "moved") return stop();
+    if (outcome !== "ready") return false;
+    // O GPS marcou onde a pessoa está e a rua digitada é outra (ela não está no lugar do
+    // problema): para uma vez e mostra a oferta; o Continuar seguinte vale o marcador como está
+    const { source, offer } = locator.current();
+    const offerKey = offer ? `${offer.point.lat},${offer.point.lng}` : null;
+    if (source === "gps" && offerKey && offerKey !== offerShown.current) {
+      offerShown.current = offerKey;
+      return stop();
     }
-    return outcome === "ready";
+    return true;
   };
   return (step: number): Promise<boolean> | boolean => {
     if (step !== LOCATION_STEP) return true;
@@ -163,7 +194,7 @@ function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, uni
           onUnitChange={unitChoice.choose}
         />
       )}
-      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={units.units.find((b) => b.id === form.values.buildingId)?.name ?? null} />}
+      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={reviewedUnit(form.values.buildingId, units.units, online, unitChoice.suggested)} />}
       {last && !online && <OfflineNote photo={photo} onRemovePhoto={() => onPhotoChange(null)} />}
     </>
   );
@@ -195,7 +226,7 @@ export default function NewIssuePage() {
 
   const submit = () =>
     void wizard.send(
-      () => prepareIssue(form, issueId, photo, online, units.units),
+      () => prepareIssue(form, issueId, photo, online, { units: units.units, suggested: unitChoice.suggested }),
       async (draft, author) => {
         const photoPath = photo ? await uploadIssuePhoto(author.uid, issueId, photo) : null;
         return createIssue({ ...draft, photoPath }, author);

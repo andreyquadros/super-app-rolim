@@ -44,7 +44,11 @@ function useMapAddress(form: IssueForm, locator: AddressLocator) {
       const view = Object.fromEntries(
         ADDRESS_PATHS.map((path) => [path, values[path] === filledByMap.current[path] && path !== "streetType" ? "" : values[path]]),
       ) as unknown as AddressFields;
-      const changes = gpsFill(view, found);
+      const changes: Partial<AddressFields> = gpsFill(view, found);
+      // O número e o bairro que o mapa pôs para o ponto de antes não servem para este: saem
+      for (const path of ["number", "neighborhood"] as const) {
+        if (changes[path] === undefined && values[path] !== "" && values[path] === filledByMap.current[path]) changes[path] = "";
+      }
       const paths = (Object.keys(changes) as AddressPath[]).filter((path) => changes[path] !== values[path]);
       if (paths.length === 0) return;
       paths.forEach((path) => {

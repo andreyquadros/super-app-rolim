@@ -65,10 +65,26 @@ function statusChange(
 
 const ROOT = { uid: UIDS.root, name: "Admin Geral" };
 
-/** Encaminhamento: a unidade nova e a observação interna no mesmo lote. */
-function forward(firestore: Firestore, collectionName: string, id: string, buildingId: string, buildingName: string, by: { uid: string; name: string }) {
+/** Encaminhamento: a unidade nova, quem encaminhou e a observação interna no mesmo lote. */
+function forward(
+  firestore: Firestore,
+  collectionName: string,
+  id: string,
+  buildingId: string,
+  buildingName: string,
+  by: { uid: string; name: string },
+  extra: Record<string, unknown> = {},
+) {
   const batch = writeBatch(firestore);
-  batch.update(doc(firestore, collectionName, id), { buildingId, buildingName, updatedAt: serverTimestamp() });
+  batch.update(doc(firestore, collectionName, id), {
+    buildingId,
+    buildingName,
+    forwardedBy: by.uid,
+    forwardedByName: by.name,
+    forwardedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
   batch.set(doc(collection(firestore, collectionName, id, "notes")), {
     text: `Encaminhada para ${buildingName}.`,
     byUid: by.uid,
@@ -424,6 +440,17 @@ describe("zeladoria com secretaria", () => {
     await assertFails(forward(db(UIDS.citizen), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", { uid: UIDS.citizen, name: "Maria Cidadã" }).commit());
   });
 
+  it("encaminhamento sem quem encaminhou, ou em nome de outra pessoa, é recusado", async () => {
+    await seedDoc("issues/issue-1", newIssue(UIDS.citizen, "Maria Cidadã"));
+    const firestore = db(UIDS.servant);
+    await assertFails(
+      updateDoc(doc(firestore, "issues", "issue-1"), { buildingId: BUILDINGS.ubs, buildingName: "UBS Centro", updatedAt: serverTimestamp() }),
+    );
+    await assertFails(forward(firestore, "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", { uid: UIDS.servant, name: "Prefeito" }).commit());
+    await assertFails(forward(firestore, "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", { uid: UIDS.root, name: "Admin Geral" }).commit());
+    await assertSucceeds(forward(firestore, "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", ANA).commit());
+  });
+
   it("pedido finalizado não é encaminhado", async () => {
     await seedDoc("issues/issue-1", { ...newIssue(UIDS.citizen, "Maria Cidadã"), status: "RESOLVED" });
     await assertFails(forward(db(UIDS.servant), "issues", "issue-1", BUILDINGS.ubs, "UBS Centro", ANA).commit());
@@ -436,8 +463,14 @@ describe("ouvidoria", () => {
     await seedDoc("ombudsman/hosp", newOmbudsman(UIDS.citizen, "Maria Cidadã", BUILDINGS.hospital, "Hospital Municipal"));
     await assertFails(forward(db(UIDS.servant), "ombudsman", "hosp", BUILDINGS.ubs, "UBS Centro", ANA).commit());
     await assertFails(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.funeral, "Funerária Exemplo", ANA).commit());
-    await assertSucceeds(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.hospital, "Hospital Municipal", ANA).commit());
+    const keepPlace = { placeId: BUILDINGS.ubs, placeName: "UBS Centro" };
+    // O local do atendimento fica guardado: não some nem é trocado no encaminhamento
+    await assertFails(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.hospital, "Hospital Municipal", ANA, { placeId: BUILDINGS.hospital, placeName: "Hospital Municipal" }).commit());
+    await assertSucceeds(forward(db(UIDS.servant), "ombudsman", "ubs", BUILDINGS.hospital, "Hospital Municipal", ANA, keepPlace).commit());
     await assertFails(getDoc(doc(db(UIDS.servant), "ombudsman", "ubs")));
+    // O segundo encaminhamento mantém o local de antes
+    await assertFails(forward(db(UIDS.root), "ombudsman", "ubs", BUILDINGS.ubs, "UBS Centro", ROOT, { placeId: null, placeName: null }).commit());
+    await assertSucceeds(forward(db(UIDS.root), "ombudsman", "ubs", BUILDINGS.ubs, "UBS Centro", ROOT).commit());
   });
 
   it("só aceita unidades públicas", async () => {

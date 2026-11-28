@@ -40,7 +40,8 @@ function ombudsmanRows(request: Ombudsman): Row[] {
   const when = request.occurrenceDate ? formatOccurrence(request.occurrenceDate, request.occurrenceTime) : "Não informado";
   return [
     { icon: OMBUDSMAN_ICONS[request.type], term: "Assunto", value: ombudsmanTypeOf(request.type).label },
-    { icon: IconBuilding, term: "Local do atendimento", value: request.buildingName },
+    { icon: IconBuilding, term: "Local do atendimento", value: request.placeName ?? request.buildingName },
+    ...(request.placeName ? [{ icon: IconBuildingCommunity, term: "Unidade responsável", value: request.buildingName }] : []),
     { icon: IconCalendarEvent, term: "Quando aconteceu", value: when },
   ];
 }

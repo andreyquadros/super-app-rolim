@@ -169,6 +169,12 @@
   padding-block: 6px;
   box-shadow: var(--mantine-shadow-md);
   pointer-events: auto;
+
+  /* No pedido do cidadão: alvo de 48 px e o texto do corpo */
+  &[data-large] {
+    min-height: 48px;
+    font-size: 1rem;
+  }
 }
 
 /* Em mapa estreito (celular pequeno, texto grande) a frase quebra em vez de ser cortada */

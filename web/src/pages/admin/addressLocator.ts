@@ -149,6 +149,13 @@ export function pinChangedSince(before: LatLng | null, after: LatLng | null): bo
   return before === null || Math.abs(before.lat - after.lat) > SAME_POINT || Math.abs(before.lng - after.lng) > SAME_POINT;
 }
 
+/** Ela conferiu (o botão seguiu sem parar): a linha deixa de pedir para tocar de novo. */
+export function confirmed(state: LocatorState): LocatorState {
+  const { status } = state;
+  if (status.kind === "searching" || !status.confirm) return state;
+  return { ...state, status: { ...status, confirm: false } };
+}
+
 /** A linha do mapa diz o que aconteceu com o marcador e pede para conferir e salvar de novo. */
 export function askToConfirm(state: LocatorState): LocatorState {
   const status = settled(state.status);

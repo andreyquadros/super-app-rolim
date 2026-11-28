@@ -38,4 +38,29 @@ describe("splitLinks", () => {
     expect(splitLinks("javascript:alert(1)").every((p) => !p.href)).toBe(true);
     expect(splitLinks("https://localhost").every((p) => !p.href)).toBe(true);
   });
+
+  it("aspas curvas, travessão e colchetes da frase ficam fora do link", () => {
+    const links = (text: string) => splitLinks(text).filter((p) => p.href).map((p) => p.text);
+    expect(links("Veja “https://exemplo.gov.br/edital” até sexta")).toEqual(["https://exemplo.gov.br/edital"]);
+    expect(links("Inscrições: www.exemplo.gov.br—vagas limitadas")).toEqual(["www.exemplo.gov.br"]);
+    expect(links("[https://exemplo.gov.br]")).toEqual(["https://exemplo.gov.br"]);
+    expect(links("«www.exemplo.gov.br»")).toEqual(["www.exemplo.gov.br"]);
+  });
+
+  it("negrito e itálico do WhatsApp não entram no link", () => {
+    const links = (text: string) => splitLinks(text).filter((p) => p.href).map((p) => p.text);
+    expect(links("*https://exemplo.gov.br*")).toEqual(["https://exemplo.gov.br"]);
+    expect(links("_www.exemplo.gov.br_")).toEqual(["www.exemplo.gov.br"]);
+  });
+
+  it("www. no meio de palavra ou de e-mail não vira link", () => {
+    expect(splitLinks("abcwww.exemplo.com.br").every((p) => !p.href)).toBe(true);
+    expect(splitLinks("Escreva para contato@www.exemplo.gov.br").every((p) => !p.href)).toBe(true);
+  });
+
+  it("o texto em volta continua inteiro", () => {
+    const text = "Leia (detalhes em *https://exemplo.gov.br/a_b*), ok.";
+    expect(splitLinks(text).map((p) => p.text).join("")).toBe(text);
+    expect(splitLinks(text).find((p) => p.href)?.text).toBe("https://exemplo.gov.br/a_b");
+  });
 });

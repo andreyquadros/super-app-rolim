@@ -76,7 +76,14 @@ describe("frases do problema na rua", () => {
   it("rua achada: aproximado basta, arrastar só se souber; a parada pede o Continuar", () => {
     const found = { kind: "found", precision: "street", street: "Rua Rio Madeira", similar: false, confirm: true } as const;
     expect(statusText(found, ISSUE_WORDING)).toBe(
-      "Marcador no meio da Rua Rio Madeira: posição aproximada. Se souber o ponto exato, arraste o marcador até ele. Confira o marcador e toque em Continuar de novo.",
+      "Marcador no meio da Rua Rio Madeira: posição aproximada. Se souber, arraste até o ponto exato. Confira o marcador e toque em Continuar de novo.",
     );
+  });
+
+  it("marcador do GPS longe da rua digitada: diz como levar o marcador ou seguir", () => {
+    expect(statusText({ kind: "kept", source: "gps", similarTo: null }, ISSUE_WORDING)).toBe(
+      "Achamos o endereço no mapa, mas o marcador continua na sua localização. Se o problema é nessa rua, toque em “Levar o marcador para este endereço”. Se é onde o marcador está, toque em Continuar.",
+    );
+    expect(statusText({ kind: "kept", source: "gps", similarTo: null })).toBe("Achamos o endereço no mapa, mas o marcador continua na sua localização.");
   });
 });

@@ -1,6 +1,6 @@
 import { Button, Loader } from "@mantine/core";
 import { IconArrowLeft, IconArrowRight, IconSend } from "@tabler/icons-react";
-import { useCallback, useRef, type ReactNode, type Ref } from "react";
+import { useCallback, useRef, type MouseEvent, type ReactNode, type Ref } from "react";
 import { BottomSheet } from "@/components/sheet/BottomSheet";
 import { ConfirmActions } from "@/components/sheet/ConfirmActions";
 import classes from "./flow.module.css";
@@ -32,7 +32,7 @@ export function StepHeading({ id, step, total, title, lead, headingRef }: StepHe
 interface FlowFooterProps {
   /** Ausente no primeiro passo (o X da barra já sai do fluxo) */
   onBack?: () => void;
-  onNext: () => void;
+  onNext: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Último passo: "Enviar pedido" */
   submit?: boolean;
   loading?: boolean;

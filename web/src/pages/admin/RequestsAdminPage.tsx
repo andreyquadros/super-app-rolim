@@ -12,6 +12,7 @@ import { formatDate, relativeTime } from "@/domain/format";
 import { isMineToHandle } from "@/domain/handling";
 import { isOpenStatus, REQUEST_STATUSES, STATUS_META } from "@/domain/status";
 import type { Building, CitizenRequest, RequestKind } from "@/domain/types";
+import { unitOptions } from "@/domain/units";
 import { useAdminRequests, useBuildings } from "@/hooks/useAdminData";
 import classes from "./admin.module.css";
 import { ReviewDrawer } from "./ReviewDrawer";
@@ -51,14 +52,19 @@ function matchesUnit(request: CitizenRequest, filter: UnitFilter, scope: string[
   return request.buildingId === filter;
 }
 
-function unitOptions(kind: RequestKind, scope: string[] | null, units: readonly Building[]) {
+function filterOptions(kind: RequestKind, scope: string[] | null, units: readonly Building[]) {
   const visible = kind === "ombudsman" && scope !== null ? units.filter((b) => scope.includes(b.id)) : units;
   return [
     { value: "all", label: kind === "issues" ? "Todas as secretarias" : "Todas as unidades" },
     ...(kind === "issues" && scope !== null ? [{ value: "mine", label: "Que eu atendo" }] : []),
     ...(kind === "issues" ? [{ value: "none", label: "Sem secretaria" }] : []),
-    ...visible.map((b) => ({ value: b.id, label: b.name })),
+    ...unitOptions(visible),
   ];
+}
+
+/** Os valores que o filtro aceita (as opções, com as dos grupos) */
+function filterValues(options: ReturnType<typeof filterOptions>): string[] {
+  return options.flatMap((option) => ("group" in option ? option.items.map((item) => item.value) : [option.value]));
 }
 
 /** Largura que a tabela pede (760 px no texto padrão); abaixo disso, cartões. */
@@ -129,8 +135,12 @@ export default function RequestsAdminPage({ kind }: { kind: RequestKind }) {
   const type = params.get("tipo");
   const term = params.get("q") ?? "";
   const selectedId = params.get("id");
-  const unit: UnitFilter = params.get("secretaria") ?? defaultUnitFilter(kind, buildingScope);
-  const { data: units } = useBuildings("PUBLIC");
+  const { data: units, loading: unitsLoading } = useBuildings("PUBLIC");
+  const unitChoices = filterOptions(kind, buildingScope, (units ?? []).filter((b) => b.active));
+  // ?secretaria de uma unidade que saiu da lista (ou digitado errado): volta ao padrão, sem lista vazia
+  const asked = params.get("secretaria");
+  const unit: UnitFilter =
+    asked && (unitsLoading || filterValues(unitChoices).includes(asked)) ? asked : defaultUnitFilter(kind, buildingScope);
 
   const update = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -187,7 +197,7 @@ export default function RequestsAdminPage({ kind }: { kind: RequestKind }) {
           allowDeselect={false}
           value={unit}
           onChange={(v) => update("secretaria", v === defaultUnitFilter(kind, buildingScope) ? null : v)}
-          data={unitOptions(kind, buildingScope, (units ?? []).filter((b) => b.active || b.id === unit))}
+          data={unitChoices}
         />
         <TextInput
           placeholder="Protocolo, título, nome ou bairro"

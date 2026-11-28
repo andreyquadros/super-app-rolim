@@ -1,9 +1,14 @@
 import { Select } from "@mantine/core";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
+import { unitOptions } from "@/domain/units";
 import type { PublicUnits } from "@/hooks/usePublicUnits";
 import { ChosenUnit } from "@/pages/ombudsman/OmbudsmanSteps";
 import ombudsman from "@/pages/ombudsman/NewOmbudsman.module.css";
 import flow from "./flow/flow.module.css";
+
+/** A opção "Não sei": o pedido vai sem secretaria */
+const NONE = "nenhuma";
+const NONE_LABEL = "Não sei (a prefeitura encaminha)";
 
 interface UnitFieldProps {
   value: string | null;
@@ -31,7 +36,8 @@ function UnitsUnavailable({ onRetry }: { onRetry: () => void }) {
 
 /**
  * Para qual secretaria vai o problema (como a unidade na Ouvidoria), mas
- * opcional: quem não sabe deixa em branco e a prefeitura encaminha.
+ * opcional: "Não sei" é uma opção da lista (voltar a ela não depende do X
+ * pequeno do campo) e a prefeitura encaminha.
  */
 export function UnitField({ value, onChange, units, suggested }: UnitFieldProps) {
   const chosen = units.units.find((unit) => unit.id === value) ?? null;
@@ -40,16 +46,16 @@ export function UnitField({ value, onChange, units, suggested }: UnitFieldProps)
     <div className={ombudsman.unitField}>
       <Select
         label="Secretaria responsável"
-        description="Opcional. Se não souber, deixe em branco: a prefeitura encaminha para a secretaria certa."
-        placeholder={units.loading ? "Carregando secretarias…" : "Não sei (a prefeitura encaminha)"}
-        data={units.units.map((unit) => ({ value: unit.id, label: unit.name }))}
+        description="Opcional. Se não souber, deixe “Não sei”: a prefeitura encaminha para a secretaria certa."
+        placeholder={units.loading ? "Carregando secretarias…" : NONE_LABEL}
+        data={[{ value: NONE, label: NONE_LABEL }, ...unitOptions(units.units)]}
         searchable
-        clearable
+        allowDeselect={false}
         nothingFoundMessage="Nenhuma secretaria com esse nome"
         size="lg"
         disabled={units.loading}
-        value={value}
-        onChange={onChange}
+        value={value ?? NONE}
+        onChange={(next) => onChange(next && next !== NONE ? next : null)}
       />
       {chosen && (
         <ChosenUnit unit={chosen} label="Secretaria escolhida" note={suggested ? "Sugerida pelo tipo do problema. Dá para trocar." : undefined} />

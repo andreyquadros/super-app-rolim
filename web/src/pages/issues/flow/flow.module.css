@@ -209,7 +209,8 @@
 
 /* Tela estreita ou texto grande: as setas saem e o texto fica inteiro */
 @container (max-width: 20rem) {
-  .footerButton :global(.mantine-Button-section) {
+  /* Menos o indicador de espera do Continuar (a busca do endereço): ele fica */
+  .footerButton:not([aria-busy]) :global(.mantine-Button-section) {
     display: none;
   }
 }

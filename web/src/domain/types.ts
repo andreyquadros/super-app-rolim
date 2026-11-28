@@ -73,6 +73,9 @@ interface RequestBase {
   createdAt: Date | null;
   updatedAt: Date | null;
   statusChangedAt: Date | null;
+  /** Último encaminhamento para outra secretaria (quem e quando); ausente se nunca foi encaminhado */
+  forwardedByName?: string | null;
+  forwardedAt?: Date | null;
 }
 
 export interface Issue extends RequestBase {
@@ -91,8 +94,11 @@ export interface Issue extends RequestBase {
 export interface Ombudsman extends RequestBase {
   kind: "ombudsman";
   type: OmbudsmanType;
+  /** Unidade que atende agora (a do atendimento, até ser encaminhada) */
   buildingId: string;
   buildingName: string;
+  /** Onde foi o atendimento, guardado no primeiro encaminhamento (null: nunca encaminhada, é a buildingName) */
+  placeName?: string | null;
   occurrenceDate: string;
   occurrenceTime: string | null;
 }

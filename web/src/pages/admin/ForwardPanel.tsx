@@ -1,44 +1,51 @@
-import { Alert, Button, Paper, Select, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Button, Paper, Select, Stack, Text, Textarea, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconArrowForwardUp } from "@tabler/icons-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { FORWARD_REASON_MAX, forwardRequest } from "@/data/requests";
+import { formatDateTime } from "@/domain/format";
 import { canHandle } from "@/domain/handling";
 import { isOpenStatus } from "@/domain/status";
-import type { CitizenRequest } from "@/domain/types";
+import type { CitizenRequest, RequestKind } from "@/domain/types";
+import { unitOptions } from "@/domain/units";
 import { useBuildings } from "@/hooks/useAdminData";
 import { errorMessage } from "@/lib/errors";
 
-const UNIT_WORD = { issues: "Secretaria", ombudsman: "Unidade" } as const;
+const COPY: Record<RequestKind, { word: string; sent: string; none: string }> = {
+  issues: { word: "Secretaria", sent: "Pedido encaminhado para", none: "Nenhuma secretaria com esse nome" },
+  ombudsman: { word: "Unidade", sent: "Manifestação encaminhada para", none: "Nenhuma unidade com esse nome" },
+};
 
 interface ForwardFormProps {
   request: CitizenRequest;
-  word: string;
+  /** Depois de encaminhar: o foco vai para o título do painel (o formulário some ou recomeça) */
+  onForwarded: () => void;
 }
 
 /** Escolher a outra secretaria, o motivo (vai para as observações internas) e encaminhar. */
-function ForwardForm({ request, word }: ForwardFormProps) {
+function ForwardForm({ request, onForwarded }: ForwardFormProps) {
   const { actor } = useAuth();
+  const copy = COPY[request.kind];
   const { data, loading } = useBuildings("PUBLIC");
   const targets = (data ?? []).filter((b) => b.active && b.id !== request.buildingId);
   const [to, setTo] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     const target = targets.find((b) => b.id === to);
     if (!actor || !target) return;
     setBusy(true);
-    setError(null);
     try {
       await forwardRequest(request, target, reason || null, actor);
-      notifications.show({ message: `Encaminhada para ${target.name}.`, color: "mata" });
+      notifications.show({ message: `${copy.sent} ${target.name}.`, color: "mata" });
       setTo(null);
       setReason("");
+      onForwarded();
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      // Notificação, e não aviso no formulário: na ouvidoria o pedido pode já ter saído da lista
+      notifications.show({ title: "Não foi possível encaminhar", message: errorMessage(e), color: "barro" });
     } finally {
       setBusy(false);
     }
@@ -48,10 +55,10 @@ function ForwardForm({ request, word }: ForwardFormProps) {
     <>
       <Select
         label="Encaminhar para"
-        placeholder={loading ? "Carregando…" : `Escolha a ${word.toLowerCase()}`}
-        data={targets.map((b) => ({ value: b.id, label: b.name }))}
+        placeholder={loading ? "Carregando…" : `Escolha a ${copy.word.toLowerCase()}`}
+        data={unitOptions(targets)}
         searchable
-        nothingFoundMessage="Nenhuma unidade com esse nome"
+        nothingFoundMessage={copy.none}
         disabled={loading}
         value={to}
         onChange={setTo}
@@ -65,11 +72,21 @@ function ForwardForm({ request, word }: ForwardFormProps) {
         value={reason}
         onChange={(e) => setReason(e.currentTarget.value)}
       />
-      {error && <Alert color="barro">{error}</Alert>}
       <Button variant="light" leftSection={<IconArrowForwardUp size={18} aria-hidden />} onClick={submit} loading={busy} disabled={!to}>
         Encaminhar
       </Button>
     </>
+  );
+}
+
+/** Quem encaminhou por último e quando (a observação interna tem o motivo) */
+function LastForward({ request }: { request: CitizenRequest }) {
+  if (!request.forwardedByName) return null;
+  return (
+    <Text size="sm" c="dimmed">
+      Encaminhado por {request.forwardedByName}
+      {request.forwardedAt ? ` em ${formatDateTime(request.forwardedAt)}` : ""}.
+    </Text>
   );
 }
 
@@ -79,17 +96,22 @@ function ForwardForm({ request, word }: ForwardFormProps) {
  */
 export function ForwardPanel({ request }: { request: CitizenRequest }) {
   const { isManager, buildingScope } = useAuth();
-  const word = UNIT_WORD[request.kind];
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const { word } = COPY[request.kind];
   const mine = canHandle(request, isManager, buildingScope);
   const open = isOpenStatus(request.status);
+  const none = open && mine ? "Sem secretaria definida: encaminhe para a secretaria certa." : "Sem secretaria definida.";
   return (
     <Paper withBorder p="md" bg="var(--app-surface)">
       <Stack gap="sm">
-        <Title order={3} fz="md">
+        <Title order={3} fz="md" ref={titleRef} tabIndex={-1}>
           {word} responsável
         </Title>
-        <Text fw={600}>{request.buildingName || "Sem secretaria definida: encaminhe para a secretaria certa."}</Text>
-        {mine && open && <ForwardForm key={`${request.id}-${request.buildingId ?? ""}`} request={request} word={word} />}
+        <Text fw={600}>{request.buildingName || none}</Text>
+        <LastForward request={request} />
+        {mine && open && (
+          <ForwardForm key={`${request.id}-${request.buildingId ?? ""}`} request={request} onForwarded={() => titleRef.current?.focus()} />
+        )}
       </Stack>
     </Paper>
   );

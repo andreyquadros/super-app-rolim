@@ -73,8 +73,11 @@ const MOVED_FOR_YOU: ReadonlySet<PinSource> = new Set<PinSource>(["search", "gps
  */
 export function useShowMovedPin(map: { current: HTMLElement | null }, point: LatLng | null, source: PinSource) {
   const moved = MOVED_FOR_YOU.has(source) && point ? `${point.lat.toFixed(6)},${point.lng.toFixed(6)}` : null;
+  // O ponto com que o mapa montou já estava lá (a pessoa voltou ao passo do mapa): não rola até ele
+  const shown = useRef(moved);
   useEffect(() => {
-    if (moved) reveal(map.current);
+    if (moved && moved !== shown.current) reveal(map.current);
+    shown.current = moved;
   }, [map, moved]);
 }
 

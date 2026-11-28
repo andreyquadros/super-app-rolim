@@ -5,6 +5,7 @@ import {
   cancelSearch,
   askToConfirm,
   canAutoMove,
+  confirmed,
   filledByGps,
   initialLocator,
   isPreciseFix,
@@ -227,5 +228,18 @@ describe("Salvar com o marcador mudando durante a espera", () => {
       "Achamos o endereço no mapa, mas o marcador continua na sua localização. Confira o marcador e toque em Salvar de novo.",
     );
     expect(askToConfirm(offered).offer).toEqual(CURITIBA);
+  });
+});
+
+describe("confirmed", () => {
+  it("tira o pedido de tocar de novo e deixa o resto", () => {
+    const stopped = askToConfirm({ source: "search", status: { kind: "found", precision: "street", street: "Avenida Curitiba", similar: false }, offer: null, pinStreet: "avenida curitiba" });
+    expect(stopped.status).toMatchObject({ confirm: true });
+    expect(confirmed(stopped).status).toEqual({ kind: "found", precision: "street", street: "Avenida Curitiba", similar: false, confirm: false });
+  });
+
+  it("sem parada (ou procurando), o estado é o mesmo", () => {
+    const state = initialLocator(false);
+    expect(confirmed(state)).toBe(state);
   });
 });

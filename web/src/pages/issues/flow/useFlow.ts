@@ -1,5 +1,5 @@
 import type { UseFormReturnType } from "@mantine/form";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import type { Created } from "@/data/requests";
 import type { Actor } from "@/domain/types";
@@ -112,7 +112,14 @@ function useDiscard(dirty: boolean, exit: () => void) {
  * fica desabilitado, o foco se perderia) e nada de avançar se a pessoa voltou
  * de passo no meio da espera.
  */
-function useNext<T>(step: number, form: UseFormReturnType<T>, stepFields: FlowOptions<T>["stepFields"], move: (step: number) => void, beforeNext?: FlowOptions<T>["beforeNext"]) {
+function useNext<T>(
+  step: number,
+  form: UseFormReturnType<T>,
+  stepFields: FlowOptions<T>["stepFields"],
+  move: (step: number) => void,
+  moves: RefObject<number>,
+  beforeNext?: FlowOptions<T>["beforeNext"],
+) {
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
   const current = useRef(step);
@@ -139,11 +146,14 @@ function useNext<T>(step: number, form: UseFormReturnType<T>, stepFields: FlowOp
       return;
     }
     busy.current = true;
+    // Um Voltar (ou outro passo) tocado durante a espera vale mais que este Continuar:
+    // `moves` muda na hora do toque, antes de o passo novo aparecer
+    const movesAtStart = moves.current;
     // O indicador só aparece se a espera demorar (sem piscar quando a busca já tinha respondido)
     const shown = window.setTimeout(() => setChecking(true), CHECKING_SHOWN_AFTER_MS);
     void check
       .then((ready) => {
-        if (ready && current.current === from) validateAndMove(from);
+        if (ready && current.current === from && moves.current === movesAtStart) validateAndMove(from);
       })
       .finally(() => {
         window.clearTimeout(shown);
@@ -161,12 +171,15 @@ export function useFlow<T>({ form, total, reachable, stepFields, dirty, online, 
   const discard = useDiscard(dirty, exit);
   useChrome({ progress: { step: sent ? total : step, total }, onClose: sent ? exit : discard.request });
 
+  // Quantas trocas de passo a pessoa pediu (o Continuar que esperava a busca confere)
+  const moves = useRef(0);
   const move = (target: number) => {
+    moves.current += 1;
     setError(null);
     goTo(target);
   };
 
-  const { next, checking } = useNext(step, form, stepFields, move, beforeNext);
+  const { next, checking } = useNext(step, form, stepFields, move, moves, beforeNext);
 
   return {
     step,

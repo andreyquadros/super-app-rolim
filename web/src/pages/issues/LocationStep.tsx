@@ -3,10 +3,10 @@ import type { UseFormReturnType } from "@mantine/form";
 import { IconAlertTriangle, IconCrosshair, IconCurrentLocation, IconMapPinExclamation } from "@tabler/icons-react";
 import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { AimedPicker } from "@/components/map/AimedPicker";
-import { CITY_CENTER, CITY_NAME, NEIGHBORHOODS } from "@/config/city";
+import { CITY_CENTER, NEIGHBORHOODS } from "@/config/city";
 import { readTypedAddress } from "@/domain/addressLine";
 import { STREET_TYPES } from "@/domain/catalog";
-import { isInsideMunicipality, type LatLng } from "@/domain/geo";
+import type { LatLng } from "@/domain/geo";
 import { MAX_NUMBER_LENGTH } from "@/domain/streetPrefix";
 import { typedAddressFill } from "@/pages/admin/buildingFormModel";
 import { MapOffer, MapStatus } from "@/pages/admin/MapStatus";
@@ -41,7 +41,8 @@ function GpsButton({ gps }: { gps: ReturnType<typeof useMyLocation> }) {
         aria-busy={gps.locating || undefined}
         onClick={() => void gps.locate()}
       >
-        {gps.locating ? "Procurando sua localização…" : "Usar minha localização"}
+        {/* O texto não muda durante a procura: o botão não muda de altura nem empurra o mapa */}
+        Usar minha localização
       </Button>
       {gps.alert && (
         <p className={flow.note} role="alert">
@@ -53,16 +54,8 @@ function GpsButton({ gps }: { gps: ReturnType<typeof useMyLocation> }) {
   );
 }
 
-function PointError({ form, point }: { form: IssueForm; point: LatLng | null }) {
-  const outside = point !== null && !isInsideMunicipality(point);
-  if (outside) {
-    return (
-      <p className={flow.error} data-flow-error tabIndex={-1} role="alert">
-        <IconMapPinExclamation size={20} aria-hidden />
-        Este ponto fica fora do município de {CITY_NAME}. A prefeitura só pode atender dentro da linha tracejada.
-      </p>
-    );
-  }
+/** O erro do ponto depois do Continuar (fora do município, a linha do mapa já avisa na hora). */
+function PointError({ form }: { form: IssueForm }) {
   if (!form.errors.point) return null;
   return (
     <p className={flow.error} data-flow-error tabIndex={-1}>
@@ -104,7 +97,7 @@ function IssueMap({ form, locator }: StepProps) {
         data-lat={point?.lat.toFixed(6)}
         data-lng={point?.lng.toFixed(6)}
       >
-        <MapOffer locator={locator} onOfferTaken={offer.taken} />
+        <MapOffer locator={locator} onOfferTaken={offer.taken} large />
         <AimedPicker aim="always" className={classes.map} value={point} onChange={offer.pick} height={MAP_HEIGHT} onCenterChange={setCenter} />
       </div>
       <Button
@@ -117,7 +110,7 @@ function IssueMap({ form, locator }: StepProps) {
       >
         Marcar o centro do mapa
       </Button>
-      <PointError form={form} point={point} />
+      <PointError form={form} />
     </div>
   );
 }

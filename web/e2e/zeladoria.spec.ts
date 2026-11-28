@@ -8,6 +8,16 @@ import { CURITIBA_LAT, GPS, LOOK_MS, mockServices, useLocation } from "./unidade
 const map = (page: Page) => page.getByTestId("mapa-do-problema");
 const mapStatus = (page: Page) => page.getByTestId("situacao-do-mapa");
 const CONFIRM = "Confira o marcador e toque em Continuar de novo.";
+/** O "Enviar pedido" ignora o clique logo depois de a revisão aparecer (toque duplo no Continuar) */
+const REVIEW_ARM_MS = 600;
+const OFFER = "Levar o marcador para este endereço";
+
+async function send(page: Page) {
+  await expect(page.getByRole("heading", { name: "Confira e envie" })).toBeVisible();
+  await page.waitForTimeout(REVIEW_ARM_MS);
+  await page.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+}
 
 async function startIssue(page: Page, category: string) {
   await signIn(page, "cidadao@rolim.test", "/zeladoria/nova");
@@ -39,7 +49,7 @@ test("longe do lugar: a rua digitada leva o marcador, sem número e sem GPS", as
   // O Continuar tira o foco do campo e começa a busca: espera a rua e pede para conferir o marcador
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(mapStatus(page)).toHaveText(
-    `Marcador no meio da Avenida Curitiba: posição aproximada. Se souber o ponto exato, arraste o marcador até ele. ${CONFIRM}`,
+    `Marcador no meio da Avenida Curitiba: posição aproximada. Se souber, arraste até o ponto exato. ${CONFIRM}`,
   );
   await expect(map(page)).toHaveAttribute("data-lat", CURITIBA_LAT);
   await expect(map(page)).toHaveAttribute("data-source", "search");
@@ -53,8 +63,50 @@ test("longe do lugar: a rua digitada leva o marcador, sem número e sem GPS", as
   await expect(page.getByRole("heading", { name: "Confira e envie" })).toBeVisible();
   await expect(page.getByText("Avenida Curitiba · Centro")).toBeVisible();
   await expect(page.getByText(/Não escolhida: a prefeitura encaminha/)).toBeVisible();
-  await page.getByRole("button", { name: "Enviar pedido" }).click();
-  await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+  await send(page);
+});
+
+test("GPS no destino e depois a rua do problema: o Continuar oferece levar o marcador", async ({ page, context }) => {
+  await mockServices(page);
+  await useLocation(context, GPS, 20);
+  await startIssue(page, "Sinalização e trânsito");
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await expect(map(page)).toHaveAttribute("data-source", "gps");
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  const gpsLat = await map(page).getAttribute("data-lat");
+  // Tempo de ver o endereço que o GPS preencheu (senão o Continuar para por ele)
+  await page.waitForTimeout(LOOK_MS);
+
+  // O semáforo é na Avenida Curitiba, não onde a pessoa está agora
+  await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(mapStatus(page)).toHaveText(
+    "Achamos o endereço no mapa, mas o marcador continua na sua localização. Se o problema é nessa rua, toque em “Levar o marcador para este endereço”. Se é onde o marcador está, toque em Continuar.",
+  );
+  await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
+  await expect(map(page)).toHaveAttribute("data-lat", gpsLat ?? "");
+
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: OFFER }).click();
+  await expect(map(page)).toHaveAttribute("data-lat", CURITIBA_LAT);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await tellWhatHappened(page, "Semáforo desligado");
+});
+
+test("GPS no lugar do problema: o segundo Continuar segue com o marcador onde está", async ({ page, context }) => {
+  await mockServices(page);
+  await useLocation(context, GPS, 20);
+  await startIssue(page, "Sinalização e trânsito");
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await expect(map(page)).toHaveAttribute("data-source", "gps");
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("button", { name: OFFER })).toBeVisible();
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await tellWhatHappened(page, "Semáforo desligado");
 });
 
 test("animal na rua já vem para a secretaria do Meio Ambiente, com GPS", async ({ page, context }) => {
@@ -77,8 +129,7 @@ test("animal na rua já vem para a secretaria do Meio Ambiente, com GPS", async 
 
   await expect(page.getByRole("heading", { name: "Confira e envie" })).toBeVisible();
   await expect(page.getByText("Secretaria de Meio Ambiente (exemplo)")).toBeVisible();
-  await page.getByRole("button", { name: "Enviar pedido" }).click();
-  await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+  await send(page);
 });
 
 test("servidora encaminha para outra secretaria e a cidadã vê a secretaria nova", async ({ page }) => {
@@ -89,7 +140,8 @@ test("servidora encaminha para outra secretaria e a cidadã vê a secretaria nov
   await page.getByRole("option", { name: "Hospital Municipal (exemplo)" }).click();
   await drawer.getByLabel("Motivo").fill("Entulho de reforma do hospital");
   await drawer.getByRole("button", { name: "Encaminhar" }).click();
-  await expect(page.getByText("Encaminhada para Hospital Municipal (exemplo).", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pedido encaminhado para Hospital Municipal (exemplo).", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(/^Encaminhado por Ana Paula Ribeiro em /)).toBeVisible();
   // A secretaria nova é quem responde: a servidora não muda mais a situação
   await expect(drawer.getByText(/Este pedido é de Hospital Municipal \(exemplo\)/)).toBeVisible();
   await expect(drawer.getByRole("button", { name: /^Confirmar/ })).toHaveCount(0);

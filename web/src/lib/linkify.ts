@@ -3,16 +3,26 @@
 
 export type TextPart = { text: string; href?: undefined } | { text: string; href: string };
 
-const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
-/** Pontuação que fecha a frase, não o endereço ("veja em site.com.br.") */
-const TRAILING = /[.,;:!?'"»…]$/;
+/**
+ * O endereço começa no início do texto ou depois de algo que não é letra,
+ * número, "@", "." ou "-" (nada de "abcwww.site.com" nem "nome@www.site.com")
+ * e vai até um espaço, aspas (retas ou curvas), « », travessão ou < >. Sem
+ * lookbehind, que quebra o Safari anterior ao 16.4: o que vem antes fica no
+ * grupo 1.
+ */
+const URL_PATTERN = /(^|[^\p{L}\p{N}@./-])((?:https?:\/\/|www\.)[^\s<>"“”‘’«»—–]+)/giu;
+/** O que fecha a frase ou a formatação do WhatsApp (*negrito*, _itálico_), não o endereço */
+const TRAILING = /[.,;:!?'"»…*_~]$/;
 
-/** Tira do fim o que é da frase: pontuação e o parêntese que não foi aberto no endereço. */
+/** O fecho sobra quando há mais deles que aberturas no endereço ("(veja site.com)") */
+const unbalanced = (url: string, open: string, close: string) =>
+  url.endsWith(close) && url.split(open).length < url.split(close).length;
+
+/** Tira do fim o que é da frase: pontuação e o parêntese ou colchete que não foi aberto no endereço. */
 function trimUrl(raw: string): string {
   let url = raw;
   for (;;) {
-    if (TRAILING.test(url)) url = url.slice(0, -1);
-    else if (url.endsWith(")") && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) url = url.slice(0, -1);
+    if (TRAILING.test(url) || unbalanced(url, "(", ")") || unbalanced(url, "[", "]")) url = url.slice(0, -1);
     else return url;
   }
 }
@@ -34,9 +44,9 @@ export function splitLinks(text: string): TextPart[] {
   const parts: TextPart[] = [];
   let last = 0;
   for (const match of text.matchAll(URL_PATTERN)) {
-    const url = trimUrl(match[0]);
+    const url = trimUrl(match[2]);
     const href = hrefOf(url);
-    const start = match.index ?? 0;
+    const start = (match.index ?? 0) + match[1].length;
     if (!href || url === "") continue;
     if (start > last) parts.push({ text: text.slice(last, start) });
     parts.push({ text: url, href });

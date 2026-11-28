@@ -1,3 +1,4 @@
+import { CITY_NAME } from "@/config/city";
 import type { NewIssueInput } from "@/data/requests";
 import type { IssueCategory } from "@/domain/catalog";
 import { isInsideMunicipality, type LatLng } from "@/domain/geo";
@@ -45,7 +46,7 @@ export const issueValidators = {
   category: (v: IssueCategory | null) => (v ? null : "Escolha o tipo de problema"),
   point: (v: LatLng | null) => {
     if (!v) return "Marque o local: use sua localização, digite o endereço (a rua basta) ou toque no mapa.";
-    return isInsideMunicipality(v) ? null : "O local precisa estar dentro do município";
+    return isInsideMunicipality(v) ? null : `O local precisa estar em ${CITY_NAME}: marque dentro da linha tracejada do mapa.`;
   },
   streetName: (v: string) => (v.trim().length >= 1 ? null : "Informe o logradouro"),
   neighborhood: (v: string) => (v.trim().length >= 2 ? null : "Informe o bairro"),

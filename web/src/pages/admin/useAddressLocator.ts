@@ -11,6 +11,7 @@ import {
   askToConfirm,
   cancelSearch,
   canAutoMove,
+  confirmed,
   filledByGps,
   initialLocator,
   placedByGps,
@@ -45,6 +46,15 @@ interface LocatorOptions {
   access: LocatorAccess;
 }
 
+export interface SettleOptions {
+  /**
+   * Esperar a busca mesmo com o marcador posto pela pessoa ou pelo GPS (a
+   * resposta não o move, mas pode oferecer "Levar o marcador…"): o pedido do
+   * cidadão confere essa oferta antes de seguir.
+   */
+  waitForSearch?: boolean;
+}
+
 export interface AddressLocator {
   state: LocatorState;
   /** Procura o endereço (só se mudou desde a última busca; nunca a cada tecla) */
@@ -54,7 +64,9 @@ export interface AddressLocator {
    * o marcador, e o fim de um toque que começou nesse meio-tempo (searchHold.ts).
    * `seen`: o marcador no toque do Salvar (sem ele, o de agora).
    */
-  settle: (query: StreetQuery, seen?: SeenPin) => Promise<SettleOutcome>;
+  settle: (query: StreetQuery, seen?: SeenPin, options?: SettleOptions) => Promise<SettleOutcome>;
+  /** O estado de agora (o `state` acima é o da última pintura) */
+  current: () => LocatorState;
   /** Toque, arraste ou Enter no mapa */
   placeByHand: (point: LatLng) => void;
   placeByGps: (point: LatLng, accuracy: number | null) => void;
@@ -213,9 +225,11 @@ export function useAddressLocator({ hasSavedPoint, initial, access }: LocatorOpt
     handPlacements.current += 1;
   };
 
-  const settle = async (query: StreetQuery, seen?: SeenPin): Promise<SettleOutcome> => {
-    const searchCanMove = () => canAutoMove(current.current.source);
+  const settle = async (query: StreetQuery, seen?: SeenPin, options: SettleOptions = {}): Promise<SettleOutcome> => {
+    const searchCanMove = () => options.waitForSearch === true || canAutoMove(current.current.source);
     const outcome = await waitForSave({ runner, hold, seenNow, changedSince, searchCanMove }, query, seen);
+    // Seguiu sem parar: o "toque de novo" de uma parada anterior não vale mais
+    if (outcome === "ready") commit(confirmed(current.current));
     if (outcome !== "moved") return outcome;
     // A parada mostra o marcador e os campos: o próximo Salvar (depois do tempo de olhar) não para de novo
     unseen.shown();
@@ -225,6 +239,7 @@ export function useAddressLocator({ hasSavedPoint, initial, access }: LocatorOpt
 
   return {
     state: core.state,
+    current: () => current.current,
     search: runner.search,
     settle,
     placeByHand: (point) => {

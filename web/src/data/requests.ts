@@ -50,6 +50,8 @@ function parseBase(id: string, d: DocumentData) {
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
     statusChangedAt: toDate(d.statusChangedAt),
+    forwardedByName: optionalStr(d.forwardedByName),
+    forwardedAt: toDate(d.forwardedAt),
   };
 }
 
@@ -75,6 +77,7 @@ export function parseOmbudsman(id: string, d: DocumentData): Ombudsman {
     type: (str(d.type) || "others") as OmbudsmanType,
     buildingId: str(d.buildingId),
     buildingName: str(d.buildingName),
+    placeName: optionalStr(d.placeName),
     occurrenceDate: str(d.occurrenceDate),
     occurrenceTime: optionalStr(d.occurrenceTime),
   };
@@ -287,15 +290,29 @@ export function forwardNoteText(from: string | null, to: string, reason: string 
 }
 
 /**
- * Passa a solicitação para outra secretaria (unidade pública), com a
- * observação interna que conta de onde veio, no mesmo lote.
+ * Na ouvidoria, a unidade escolhida pela cidadã é também onde foi o
+ * atendimento: o primeiro encaminhamento a guarda (as regras exigem e não
+ * deixam mudar depois).
+ */
+function keptPlace(request: CitizenRequest) {
+  if (request.kind !== "ombudsman" || request.placeName) return {};
+  return { placeId: request.buildingId, placeName: request.buildingName };
+}
+
+/**
+ * Passa a solicitação para outra secretaria (unidade pública), com quem
+ * encaminhou e a observação interna que conta de onde veio, no mesmo lote.
  */
 export async function forwardRequest(request: CitizenRequest, to: Pick<Building, "id" | "name">, reason: string | null, actor: Actor): Promise<void> {
   const batch = writeBatch(db);
   batch.update(doc(db, request.kind, request.id), {
     buildingId: to.id,
     buildingName: to.name,
+    forwardedBy: actor.uid,
+    forwardedByName: actor.name,
+    forwardedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+    ...keptPlace(request),
   });
   batch.set(doc(collection(db, request.kind, request.id, "notes")), {
     text: forwardNoteText(request.buildingName || null, to.name, reason),

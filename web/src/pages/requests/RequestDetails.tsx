@@ -4,6 +4,7 @@ import { MapView, STATUS_HEX } from "@/components/map";
 import { RequestPhoto } from "@/components/RequestPhoto";
 import { categoryOf, ombudsmanTypeOf } from "@/domain/catalog";
 import { formatAddressLine, formatDateTime, formatOccurrence } from "@/domain/format";
+import { isOpenStatus } from "@/domain/status";
 import type { CitizenRequest } from "@/domain/types";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -25,14 +26,15 @@ export function RequestDetails({ request }: { request: CitizenRequest }) {
             <>
               <Field label="Tipo">{categoryOf(request.category).label}</Field>
               <Field label="Setor do tipo">{request.department}</Field>
-              <Field label="Secretaria">{request.buildingName ?? "Sem secretaria (a encaminhar)"}</Field>
+              <Field label="Secretaria">{request.buildingName ?? (isOpenStatus(request.status) ? "Sem secretaria (a encaminhar)" : "Sem secretaria")}</Field>
               <Field label="Endereço">{formatAddressLine(request.address)}</Field>
               {request.address.complement && <Field label="Referência">{request.address.complement}</Field>}
             </>
           ) : (
             <>
               <Field label="Assunto">{ombudsmanTypeOf(request.type).label}</Field>
-              <Field label="Unidade">{request.buildingName}</Field>
+              <Field label="Local do atendimento">{request.placeName ?? request.buildingName}</Field>
+              {request.placeName && <Field label="Unidade responsável">{request.buildingName}</Field>}
               <Field label="Quando ocorreu">{formatOccurrence(request.occurrenceDate, request.occurrenceTime)}</Field>
             </>
           )}

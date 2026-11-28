@@ -259,15 +259,34 @@ service cloud.firestore {
         || (d.get('buildingId', null) != null && managesBuilding(d.buildingId));
     }
 
-    // Encaminhar para outra secretaria: só a unidade e o nome mudam, enquanto em aberto
-    function staffForward() {
+    // Encaminhar para outra secretaria, enquanto em aberto: mudam só a unidade,
+    // o nome dela e quem encaminhou (a pessoa da equipe, com o nome do cadastro
+    // e a hora do servidor). `keys`: os campos que podem mudar.
+    function staffForward(keys) {
       let d = request.resource.data;
-      return onlyChanged(['buildingId', 'buildingName', 'updatedAt'])
+      return onlyChanged(keys)
         && d.buildingId != resource.data.get('buildingId', null)
         && activePublicUnit(d.buildingId)
         && d.buildingName == unitData(d.buildingId).name
+        && d.forwardedBy == uid()
+        && d.forwardedByName == staff().fullName
+        && d.forwardedAt == request.time
         && resource.data.status in ['RECEIVED', 'UNDER_ANALYSIS', 'IN_PROGRESS']
         && stampedNow(d);
+    }
+
+    function issueForward() {
+      return staffForward(['buildingId', 'buildingName', 'updatedAt', 'forwardedBy', 'forwardedByName', 'forwardedAt']);
+    }
+
+    // Na ouvidoria a unidade escolhida é também onde foi o atendimento: no
+    // primeiro encaminhamento ela fica guardada em placeId/placeName e não
+    // muda mais (o cidadão continua vendo onde foi atendido)
+    function ombudsmanForward() {
+      let d = request.resource.data;
+      return staffForward(['buildingId', 'buildingName', 'updatedAt', 'forwardedBy', 'forwardedByName', 'forwardedAt', 'placeId', 'placeName'])
+        && d.get('placeId', null) == resource.data.get('placeId', resource.data.buildingId)
+        && d.get('placeName', null) == resource.data.get('placeName', resource.data.buildingName);
     }
 
     function validIssueCreate(d, issueId) {
@@ -288,7 +307,7 @@ service cloud.firestore {
       allow create: if hasProfile() && validIssueCreate(request.resource.data, issueId);
       allow update: if signedIn() && citizenCancel();
       allow update: if isManager() && handlesIssue(resource.data) && staffStatusChange('issues', issueId);
-      allow update: if isManager() && handlesIssue(resource.data) && staffForward();
+      allow update: if isManager() && handlesIssue(resource.data) && issueForward();
       allow delete: if false;
 
       match /history/{status} {
@@ -333,7 +352,7 @@ service cloud.firestore {
       allow update: if signedIn() && citizenCancel();
       allow update: if managesBuilding(resource.data.buildingId)
         && staffStatusChange('ombudsman', ombudsmanId);
-      allow update: if managesBuilding(resource.data.buildingId) && staffForward();
+      allow update: if managesBuilding(resource.data.buildingId) && ombudsmanForward();
       allow delete: if false;
 
       match /history/{status} {
