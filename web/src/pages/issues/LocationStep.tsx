@@ -167,7 +167,10 @@ function splitStreetField(form: IssueForm, locator: IssueLocator) {
 function addressProps(form: IssueForm, locator: IssueLocator, path: AddressPath) {
   const props = form.getInputProps(path);
   const leave = () => {
-    if (path === "streetName") splitStreetField(form, locator);
+    if (path === "streetName") {
+      splitStreetField(form, locator);
+      locator.streetLeft();
+    }
     locator.search(locator.query());
   };
   return {

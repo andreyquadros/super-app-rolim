@@ -23,6 +23,8 @@ export interface IssueLocator extends AddressLocator {
   pick: (point: LatLng) => void;
   /** Ponto do aparelho; devolve o aviso quando ele não serve (fora da cidade, impreciso demais) */
   onGpsFix: (fix: GeolocationFix) => string | null;
+  /** Ela saiu do Logradouro: se trocou a rua que o mapa pôs, o número que veio com ela sai */
+  streetLeft: () => void;
 }
 
 const queryOf = ({ streetType, streetName, number }: IssueFormValues): StreetQuery => ({ streetType, streetName, number });
@@ -42,8 +44,7 @@ const SAME_PLACE_METERS = 30;
  * no localizador: buscar essa mesma rua depois (ela completou o número) não
  * oferece levar o marcador para o meio dela.
  */
-function useMapAddress(form: IssueForm, locator: AddressLocator) {
-  const filledByMap = useRef<Partial<Record<AddressPath, string>>>({});
+function useMapAddress(form: IssueForm, locator: AddressLocator, filledByMap: { current: Partial<Record<AddressPath, string>> }) {
   // De que ponto veio o que o mapa preencheu
   const filledFrom = useRef<LatLng | null>(null);
   const latest = useRef(0);
@@ -105,7 +106,8 @@ export function useIssueLocator(form: IssueForm): IssueLocator {
       },
     },
   });
-  const fillFrom = useMapAddress(form, locator);
+  const filledByMap = useRef<Partial<Record<AddressPath, string>>>({});
+  const fillFrom = useMapAddress(form, locator, filledByMap);
   return {
     ...locator,
     chooseType: () => {
@@ -115,6 +117,15 @@ export function useIssueLocator(form: IssueForm): IssueLocator {
     pick: (point) => {
       locator.placeByHand(point);
       void fillFrom(point, false);
+    },
+    streetLeft: () => {
+      const { streetName, number } = form.getValues();
+      const fromMap = filledByMap.current;
+      // O "1200" era da Norte Sul que o GPS achou, não da Curitiba que ela digitou
+      if (fromMap.streetName !== undefined && streetName !== fromMap.streetName && number !== "" && number === fromMap.number) {
+        form.setFieldValue("number", "");
+        fromMap.number = "";
+      }
     },
     onGpsFix: ({ point, accuracy }) => {
       const problem = gpsProblem(point, accuracy);

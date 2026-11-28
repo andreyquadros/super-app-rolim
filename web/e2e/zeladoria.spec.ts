@@ -78,8 +78,11 @@ test("GPS no destino e depois a rua do problema: o Continuar oferece levar o mar
   await page.waitForTimeout(LOOK_MS);
 
   // O semáforo é na Avenida Curitiba, não onde a pessoa está agora
+  await expect(page.getByRole("textbox", { name: "Número" })).toHaveValue("1200");
   await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
   await page.getByRole("button", { name: "Continuar" }).click();
+  // O número que o GPS trouxe era da outra rua: sai
+  await expect(page.getByRole("textbox", { name: "Número" })).toHaveValue("");
   await expect(mapStatus(page)).toHaveText(`Achamos o endereço no mapa, mas o marcador continua na sua localização. ${CONFIRM}`);
   await expect(page.getByTestId("oferta-do-mapa")).toContainText("Se o problema é na rua digitada");
   await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
