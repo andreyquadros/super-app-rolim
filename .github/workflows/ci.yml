@@ -17,11 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # O mesmo Node da máquina de desenvolvimento: o gzip do Node 22 mede o passeio
-      # 49 B acima do de hoje e estoura o teto de 8 KB do check-bundle por diferença de zlib
+      # Os tetos do check-bundle valem para o zlib do Node oficial (este): o Node do
+      # Homebrew comprime ~50 B melhor por pedaço e esconde estouros na máquina local
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
           cache-dependency-path: |
             package-lock.json

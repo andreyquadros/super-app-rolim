@@ -1427,6 +1427,7 @@ Registro do que mudou em relação ao plano acima, para quem mexer depois.
 - Com movimento reduzido, a camada força `transition: none`. A regra global de 0,01 ms faria cada medida ler a altura antiga.
 - Medido no build (gzip):
   - passeio: 7,99 KB de JS (8184 B com o `openDialogs`, para um teto de 8192 B) e 2,2 KB de CSS. Sobram 8 B, então qualquer acréscimo ao passeio precisa de um corte;
+  - (28/11/2026) essas medidas vieram do Node do Homebrew, cujo zlib comprime uns 50 B melhor por pedaço: no Node oficial (o do CI) o passeio dava 8227 B e o CI ficou vermelho. Com `hoistTransitiveImports: false` no `vite.config.ts` (o pedaço não repete os `import "./x.js"` dos pedaços que usa por tabela; o Vite já pré-carrega a árvore), o passeio caiu para 7,9 KB no Node oficial. Meça com `npx -y node@22 scripts/check-bundle.mjs` antes de confiar na folga;
   - apresentação: 7,2 KB de JS e 3,3 KB de CSS;
   - JS inicial: 297,2 KB.
 

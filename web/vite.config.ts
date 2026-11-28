@@ -71,6 +71,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     // Usado por scripts/check-bundle.mjs para medir o JavaScript inicial
     manifest: true,
+    rollupOptions: {
+      output: {
+        // Sem os `import "./x.js"` dos pedaços que o pedaço só usa por tabela: o Vite já
+        // pré-carrega a árvore inteira (modulepreload no HTML, __vitePreload nos imports
+        // dinâmicos). Com eles, o passeio passava do teto de 8 KB no zlib do CI.
+        hoistTransitiveImports: false,
+      },
+    },
   },
   plugins: [
     react(),
