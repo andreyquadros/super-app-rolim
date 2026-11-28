@@ -3,11 +3,11 @@ import { IconMapPin, IconMapPinExclamation } from "@tabler/icons-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { isHastyClick } from "@/lib/pressHold";
 import classes from "./BuildingAddress.module.css";
-import { statusText } from "./mapStatusText";
+import { statusText, UNIT_WORDING, type MapWording } from "./mapStatusText";
 import type { AddressLocator } from "./useAddressLocator";
 
 /** A linha do mapa: o que aconteceu com o marcador, sem vermelho. */
-export function MapStatus({ locator }: { locator: AddressLocator }) {
+export function MapStatus({ locator, wording = UNIT_WORDING, large = false }: { locator: AddressLocator; wording?: MapWording; large?: boolean }) {
   const { state } = locator;
   // Ponto fora do município: o mesmo lugar da frase, com destaque (o vermelho fica para o Salvar)
   const outside = state.status.kind === "outside";
@@ -15,15 +15,15 @@ export function MapStatus({ locator }: { locator: AddressLocator }) {
   // Enquanto procura, a frase de antes fica por baixo, invisível: a linha não encolhe e o mapa não pula
   const held = state.status.kind === "searching" ? state.status.previous : null;
   return (
-    <div className={classes.statusSlot}>
+    <div className={classes.statusSlot} data-large={large || undefined}>
       <p className={classes.status} aria-live="polite" data-testid="situacao-do-mapa" data-kind={state.status.kind}>
         <Icon size={16} aria-hidden />
-        <span>{statusText(state.status)}</span>
+        <span>{statusText(state.status, wording)}</span>
       </p>
       {held && (
         <p className={`${classes.status} ${classes.statusHeld}`} data-kind={held.kind} aria-hidden>
           <IconMapPin size={16} />
-          <span>{statusText(held)}</span>
+          <span>{statusText(held, wording)}</span>
         </p>
       )}
     </div>

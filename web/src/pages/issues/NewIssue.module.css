@@ -23,6 +23,18 @@
   color: light-dark(var(--mantine-color-mata-9), var(--mantine-color-mata-2));
 }
 
+/* GPS, linha do mapa, mapa e "Marcar o centro" juntos */
+.mapGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* "Levar o marcador para este endereço" flutua sobre o alto do mapa */
+.mapSlot {
+  position: relative;
+}
+
 .map {
   position: relative;
   overflow: hidden;

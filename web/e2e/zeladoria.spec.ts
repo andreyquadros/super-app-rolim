@@ -1,0 +1,122 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./helpers";
+import { CURITIBA_LAT, GPS, LOOK_MS, mockServices, useLocation } from "./unidadesMock";
+
+// Pedidos da reunião com a prefeitura (27/11/2026): quem não está no lugar
+// marca o problema pelo endereço, a secretaria vai junto e a equipe encaminha.
+
+const map = (page: Page) => page.getByTestId("mapa-do-problema");
+const mapStatus = (page: Page) => page.getByTestId("situacao-do-mapa");
+const CONFIRM = "Confira o marcador e toque em Continuar de novo.";
+
+async function startIssue(page: Page, category: string) {
+  await signIn(page, "cidadao@rolim.test", "/zeladoria/nova");
+  await page.getByRole("button", { name: new RegExp(`^${category}`) }).click();
+  await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
+}
+
+async function chooseStreetType(page: Page, type: string) {
+  await page.getByRole("textbox", { name: "Tipo", exact: true }).click();
+  await page.getByRole("option", { name: type, exact: true }).click();
+}
+
+async function tellWhatHappened(page: Page, title: string) {
+  await expect(page.getByRole("heading", { name: "Conte o que aconteceu" })).toBeVisible();
+  await page.getByLabel("Resumo do problema").fill(title);
+  await page.getByLabel("O que está acontecendo?").fill("Desde ontem à noite, no cruzamento perto do banco.");
+}
+
+test("longe do lugar: a rua digitada leva o marcador, sem número e sem GPS", async ({ page }) => {
+  // A resposta da rua chega depois do toque no Continuar: ele espera por ela
+  const calls = await mockServices(page, { delays: { curitiba: 1500 } });
+  await startIssue(page, "Sinalização e trânsito");
+  await expect(mapStatus(page)).toHaveText("Use sua localização, digite a rua abaixo ou toque no mapa para marcar o local.");
+
+  await chooseStreetType(page, "Avenida");
+  await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
+  await page.getByRole("textbox", { name: "Bairro" }).fill("Centro");
+  await page.getByLabel("Ponto de referência").fill("Semáforo em frente à Caixa Econômica");
+  // O Continuar tira o foco do campo e começa a busca: espera a rua e pede para conferir o marcador
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(mapStatus(page)).toHaveText(
+    `Marcador no meio da Avenida Curitiba: posição aproximada. Se souber o ponto exato, arraste o marcador até ele. ${CONFIRM}`,
+  );
+  await expect(map(page)).toHaveAttribute("data-lat", CURITIBA_LAT);
+  await expect(map(page)).toHaveAttribute("data-source", "search");
+  expect(calls.search.map((c) => c.street)).toContain("Avenida Curitiba");
+
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await tellWhatHappened(page, "Semáforo desligado");
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByRole("heading", { name: "Confira e envie" })).toBeVisible();
+  await expect(page.getByText("Avenida Curitiba · Centro")).toBeVisible();
+  await expect(page.getByText(/Não escolhida: a prefeitura encaminha/)).toBeVisible();
+  await page.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+});
+
+test("animal na rua já vem para a secretaria do Meio Ambiente, com GPS", async ({ page, context }) => {
+  await mockServices(page, { reverse: { road: "Avenida Norte Sul", house_number: "1200", suburb: "Centro" } });
+  await useLocation(context, GPS, 20);
+  await startIssue(page, "Animais na rua");
+
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await expect(map(page)).toHaveAttribute("data-source", "gps");
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  await expect(page.getByRole("textbox", { name: "Bairro" })).toHaveValue("Centro");
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await tellWhatHappened(page, "Cachorro abandonado");
+  const unit = page.getByRole("textbox", { name: "Secretaria responsável" });
+  await expect(unit).toHaveValue("Secretaria de Meio Ambiente (exemplo)");
+  await expect(page.getByText("Sugerida pelo tipo do problema. Dá para trocar.")).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByRole("heading", { name: "Confira e envie" })).toBeVisible();
+  await expect(page.getByText("Secretaria de Meio Ambiente (exemplo)")).toBeVisible();
+  await page.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(page.getByRole("heading", { name: "Pedido enviado!" })).toBeVisible();
+});
+
+test("servidora encaminha para outra secretaria e a cidadã vê a secretaria nova", async ({ page }) => {
+  await signIn(page, "servidor@rolim.test", "/painel/zeladoria");
+  await page.getByText("Entulho descartado na calçada").first().click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("textbox", { name: "Encaminhar para" }).click();
+  await page.getByRole("option", { name: "Hospital Municipal (exemplo)" }).click();
+  await drawer.getByLabel("Motivo").fill("Entulho de reforma do hospital");
+  await drawer.getByRole("button", { name: "Encaminhar" }).click();
+  await expect(page.getByText("Encaminhada para Hospital Municipal (exemplo).", { exact: true })).toBeVisible();
+  // A secretaria nova é quem responde: a servidora não muda mais a situação
+  await expect(drawer.getByText(/Este pedido é de Hospital Municipal \(exemplo\)/)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /^Confirmar/ })).toHaveCount(0);
+  await expect(drawer.getByText("Encaminhada para Hospital Municipal (exemplo). Motivo: Entulho de reforma do hospital")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Menu do usuário" }).click();
+  await page.getByRole("menuitem", { name: "Sair" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await signIn(page, "cidadao@rolim.test", "/protocolos");
+  await page.getByText("Todos", { exact: true }).click();
+  await page.getByText("Entulho descartado na calçada").click();
+  await expect(page.getByText("Hospital Municipal (exemplo)")).toBeVisible();
+  // A observação interna não aparece para a cidadã
+  await expect(page.getByText(/Entulho de reforma do hospital/)).toHaveCount(0);
+});
+
+test("ouvidoria já abre com a hora do aparelho", async ({ page }) => {
+  await signIn(page, "cidadao@rolim.test", "/ouvidoria/nova");
+  await page.getByRole("button", { name: /^Elogio/ }).click();
+  await expect(page.getByLabel("Horário")).toHaveValue(/^([01]\d|2[0-3]):[0-5]\d$/);
+});
+
+test("aviso com endereço de site vira link que abre em outra aba", async ({ page }) => {
+  await page.goto("/comunicados");
+  const link = page.getByRole("link", { name: /www\.exemplo\.gov\.br\/vacinacao/ });
+  await expect(link).toHaveAttribute("href", "https://www.exemplo.gov.br/vacinacao");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+});

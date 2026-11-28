@@ -71,7 +71,7 @@ const MOVED_FOR_YOU: ReadonlySet<PinSource> = new Set<PinSource>(["search", "gps
  * Só quando o ponto muda de verdade (a mesma rua achada de novo não rola), e
  * sem esconder o campo em que a pessoa está digitando (lib/reveal.ts).
  */
-function useShowMovedPin(map: { current: HTMLElement | null }, point: LatLng | null, source: PinSource) {
+export function useShowMovedPin(map: { current: HTMLElement | null }, point: LatLng | null, source: PinSource) {
   const moved = MOVED_FOR_YOU.has(source) && point ? `${point.lat.toFixed(6)},${point.lng.toFixed(6)}` : null;
   useEffect(() => {
     if (moved) reveal(map.current);
@@ -82,7 +82,7 @@ function useShowMovedPin(map: { current: HTMLElement | null }, point: LatLng | n
  * O segundo clique de um duplo clique no "Levar o marcador…" cai no mapa (o
  * botão some no primeiro): não marca ali, a uns 100 m do endereço escolhido.
  */
-function useTakenOffer(onPick: (point: LatLng) => void, onTaken: () => void) {
+export function useTakenOffer(onPick: (point: LatLng) => void, onTaken: () => void) {
   const takenAt = useRef(Number.NEGATIVE_INFINITY);
   return {
     pick: (point: LatLng) => {

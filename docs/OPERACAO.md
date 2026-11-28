@@ -22,8 +22,10 @@ Tudo abaixo é feito pelo painel (`/painel`) ou pelo console do Firebase — sem
 ## Atendimento
 
 - **Zeladoria/Ouvidoria:** abra a solicitação, escreva a *resposta ao cidadão* (vai para o app e o e-mail) e, se quiser, uma *observação interna*. O fluxo não volta etapas.
+- **Secretarias:** cada secretaria é uma *unidade pública* (Painel → Unidades e plantões) e o servidor é vinculado a ela em Equipe e acessos. No *Problema na rua* o cidadão pode escolher a secretaria (o app sugere pelo tipo: animal na rua → Meio Ambiente). Pedido **com secretaria** só é respondido pela equipe dela (e pelo administrador); pedido **sem secretaria** pode ser respondido por qualquer servidor. Na zeladoria, o filtro **Que eu atendo** mostra os pedidos das suas secretarias e os sem secretaria.
+- **Encaminhar:** no pedido, **Encaminhar para** escolhe outra secretaria (ou unidade, na ouvidoria). O motivo fica nas observações internas, com o nome de quem encaminhou; o cidadão vê a secretaria nova no app. Depois de encaminhar, só a secretaria nova responde.
 - **Indeferir** exige justificativa — use para duplicadas ou pedidos fora da competência do município.
-- **Comunicados:** crie o rascunho, revise a prévia e clique em **Enviar** — o aviso vai para todos os aparelhos com notificações ativas e fica público no app.
+- **Comunicados:** crie o rascunho, revise a prévia e clique em **Enviar** — o aviso vai para todos os aparelhos com notificações ativas e fica público no app. Endereços de sites na mensagem (https://… ou www.…) viram links clicáveis na tela de avisos.
 
 ## Acompanhamento técnico
 

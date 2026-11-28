@@ -32,7 +32,7 @@ Resultado: **nenhum servidor para instalar, atualizar ou proteger** via RDP/Linu
 | `cpfs/{cpf}` | `{ uid }` — garante 1 CPF por conta | criado no cadastro; equipe consulta um CPF por vez |
 | `staff/{uid}` | perfis (`ROOT`, `CIVIL_SERVANT`, `DUTY_MANAGER` = responsável por plantão), unidades, ativo | somente admin; só ativa contas com e-mail confirmado |
 | `buildings/{id}` | unidades públicas (`PUBLIC`), farmácias (`PHARMACY`) e funerárias (`FUNERAL`), local, telefones, aberta/plantão | público lê; admin edita; responsável por plantão altera só aberta/plantão das que gerencia |
-| `issues/{id}` | zeladoria: categoria, local, endereço, foto, status, protocolo `ZEL-AAAA-XXXXXXXX` | autor e equipe |
+| `issues/{id}` | zeladoria: categoria, local, endereço, foto, secretaria (`buildingId`/`buildingName`, opcional), status, protocolo `ZEL-AAAA-XXXXXXXX` | autor e equipe (responde a equipe da secretaria; sem secretaria, qualquer servidor) |
 | `issues/{id}/history/{status}` | cada mudança de status com resposta oficial | autor e equipe; equipe cria |
 | `issues/{id}/notes/{id}` | observações internas | só equipe |
 | `ombudsman/{id}` (+ `history`, `notes`) | ouvidoria sobre uma unidade pública, protocolo `OUV-…` | autor e equipe **da unidade** |

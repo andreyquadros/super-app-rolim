@@ -1,5 +1,5 @@
 import type { UseFormReturnType } from "@mantine/form";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import type { Created } from "@/data/requests";
 import type { Actor } from "@/domain/types";
@@ -19,6 +19,8 @@ export interface FlowSent {
 export type Prepared<P> = { payload: P } | { error: string };
 
 export const REVIEW_FIELDS = "Revise os campos destacados antes de enviar.";
+/** Espera do "Continuar" que já mostra o indicador girando */
+const CHECKING_SHOWN_AFTER_MS = 150;
 const SESSION_ENDED = "Sua sessão terminou. Entre de novo para enviar o pedido.";
 
 type Send = <P>(prepare: () => Prepared<P>, create: (payload: P, author: Actor) => Promise<Created> | Created, failure: string) => Promise<void>;
@@ -33,6 +35,12 @@ interface FlowOptions<T> {
   /** Algo preenchido: o X pergunta antes de descartar */
   dirty: boolean;
   online: boolean;
+  /**
+   * Antes de validar o passo no "Continuar" (ex.: esperar a busca do endereço
+   * mover o marcador). false: fica no passo, a pessoa confere. Um booleano na
+   * hora (nada a esperar) segue sem o indicador de espera.
+   */
+  beforeNext?: (step: number) => Promise<boolean> | boolean;
 }
 
 export interface Flow extends Pick<StepFlow, "step" | "direction" | "headingRef"> {
@@ -43,6 +51,8 @@ export interface Flow extends Pick<StepFlow, "step" | "direction" | "headingRef"
   move: (step: number) => void;
   /** "Continuar": valida os campos do passo e avança */
   next: () => void;
+  /** O "Continuar" espera algo (beforeNext) antes de validar */
+  checking: boolean;
   sent: FlowSent | null;
   submitting: boolean;
   send: Send;
@@ -97,7 +107,54 @@ function useDiscard(dirty: boolean, exit: () => void) {
  * Estado dos fluxos em passos (Problema na rua e Ouvidoria): passo no
  * endereço, avisos, envio, folha de descarte e a barra de progresso.
  */
-export function useFlow<T>({ form, total, reachable, stepFields, dirty, online }: FlowOptions<T>): Flow {
+/**
+ * O "Continuar" com a espera de `beforeNext`: um toque por vez (o botão não
+ * fica desabilitado, o foco se perderia) e nada de avançar se a pessoa voltou
+ * de passo no meio da espera.
+ */
+function useNext<T>(step: number, form: UseFormReturnType<T>, stepFields: FlowOptions<T>["stepFields"], move: (step: number) => void, beforeNext?: FlowOptions<T>["beforeNext"]) {
+  const [checking, setChecking] = useState(false);
+  const busy = useRef(false);
+  const current = useRef(step);
+  useEffect(() => {
+    current.current = step;
+  }, [step]);
+
+  const validateAndMove = (from: number) => {
+    const fields = stepFields[from - 1] ?? [];
+    const invalid = fields.map((field) => form.validateField(field).hasError).some(Boolean);
+    if (invalid) {
+      focusFirstError();
+      return;
+    }
+    move(from + 1);
+  };
+
+  const next = () => {
+    if (busy.current) return;
+    const from = step;
+    const check = beforeNext ? beforeNext(from) : true;
+    if (typeof check === "boolean") {
+      if (check) validateAndMove(from);
+      return;
+    }
+    busy.current = true;
+    // O indicador só aparece se a espera demorar (sem piscar quando a busca já tinha respondido)
+    const shown = window.setTimeout(() => setChecking(true), CHECKING_SHOWN_AFTER_MS);
+    void check
+      .then((ready) => {
+        if (ready && current.current === from) validateAndMove(from);
+      })
+      .finally(() => {
+        window.clearTimeout(shown);
+        busy.current = false;
+        setChecking(false);
+      });
+  };
+  return { next, checking };
+}
+
+export function useFlow<T>({ form, total, reachable, stepFields, dirty, online, beforeNext }: FlowOptions<T>): Flow {
   const { step, direction, headingRef, goTo, exit, rewind } = useStepFlow(total, reachable);
   const [error, setError] = useState<string | null>(null);
   const { sent, submitting, send } = useSend(online, setError, rewind);
@@ -109,15 +166,7 @@ export function useFlow<T>({ form, total, reachable, stepFields, dirty, online }
     goTo(target);
   };
 
-  const next = () => {
-    const fields = stepFields[step - 1] ?? [];
-    const invalid = fields.map((field) => form.validateField(field).hasError).some(Boolean);
-    if (invalid) {
-      focusFirstError();
-      return;
-    }
-    move(step + 1);
-  };
+  const { next, checking } = useNext(step, form, stepFields, move, beforeNext);
 
   return {
     step,
@@ -128,6 +177,7 @@ export function useFlow<T>({ form, total, reachable, stepFields, dirty, online }
     setError,
     move,
     next,
+    checking,
     sent,
     submitting,
     send,

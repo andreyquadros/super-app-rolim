@@ -97,6 +97,7 @@ const BUILDINGS = {
   "hospital-municipal": building("Hospital Municipal (exemplo)", "PUBLIC", near(0.006, -0.004), { address: "Av. Exemplo, 2000" }),
   "secretaria-obras": building("Secretaria de Obras (exemplo)", "PUBLIC", near(-0.008, -0.006), { address: "Rua das Obras, 50" }),
   "escola-centro": building("Escola Municipal Centro (exemplo)", "PUBLIC", near(0.003, 0.008), { address: "Rua da Escola, 300" }),
+  "secretaria-meio-ambiente": building("Secretaria de Meio Ambiente (exemplo)", "PUBLIC", near(-0.003, -0.009), { address: "Rua Exemplo, 10 - Centro" }),
   "farmacia-centro": building("Farmácia Exemplo Centro", "PHARMACY", near(0.0015, -0.0012), {
     address: "Av. Norte Sul, 1200 - Centro",
     isOnDuty: true,
@@ -186,7 +187,7 @@ await request("ombudsman", "demo-demora", {
 });
 
 await db.doc("notifications/demo-vacina").set({
-  title: "Campanha de vacinação neste sábado", body: "Vacinação contra a gripe das 8h às 17h na UBS Centro. Leve documento e cartão de vacina.",
+  title: "Campanha de vacinação neste sábado", body: "Vacinação contra a gripe das 8h às 17h na UBS Centro. Leve documento e cartão de vacina. Locais e horários em www.exemplo.gov.br/vacinacao.",
   buildingId: "ubs-centro", buildingName: BUILDINGS["ubs-centro"].name, status: "SENT",
   createdBy: uids.servant, createdByName: "Ana Paula Ribeiro", createdAt: ago(2), updatedAt: ago(2), sentAt: ago(2),
 });

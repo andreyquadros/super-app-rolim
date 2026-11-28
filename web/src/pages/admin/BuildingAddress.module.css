@@ -58,7 +58,7 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  font-size: var(--mantine-font-size-sm);
+  font-size: var(--status-size, var(--mantine-font-size-sm));
   line-height: 1.45;
 
   svg {
@@ -123,7 +123,13 @@
   --status-lines: 2;
 
   display: grid;
-  min-height: calc(var(--status-lines) * 1.45 * var(--mantine-font-size-sm));
+  min-height: calc(var(--status-lines) * 1.45 * var(--status-size, var(--mantine-font-size-sm)));
+
+  /* No pedido do cidadão (corpo de 17 px), a linha do mapa no tamanho do texto, com três linhas de espaço */
+  &[data-large] {
+    --status-size: 1rem;
+    --status-lines: 3;
+  }
 
   > * {
     grid-area: 1 / 1;

@@ -44,7 +44,7 @@ export const STEP_FIELDS: ReadonlyArray<ReadonlyArray<keyof IssueFormValues>> = 
 export const issueValidators = {
   category: (v: IssueCategory | null) => (v ? null : "Escolha o tipo de problema"),
   point: (v: LatLng | null) => {
-    if (!v) return "Marque o local no mapa";
+    if (!v) return "Marque o local: use sua localização, digite o endereço (a rua basta) ou toque no mapa.";
     return isInsideMunicipality(v) ? null : "O local precisa estar dentro do município";
   },
   streetName: (v: string) => (v.trim().length >= 1 ? null : "Informe o logradouro"),

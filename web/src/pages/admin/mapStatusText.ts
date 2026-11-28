@@ -1,5 +1,6 @@
-// As frases da linha do mapa e dos avisos do GPS no cadastro de unidade.
-// Ficam fora de addressLocator.ts (as regras de quem move o marcador).
+// As frases da linha do mapa e dos avisos do GPS (cadastro de unidade e
+// problema na rua). Ficam fora de addressLocator.ts (as regras de quem move o
+// marcador).
 import { CITY_NAME } from "@/config/city";
 import { isInsideMunicipality, type LatLng } from "@/domain/geo";
 import { GPS_ACCURACY_WARN_METERS, GPS_UNUSABLE_METERS, type LocatorStatus, type PinAfterMiss, type PinSource, type SettledStatus } from "./addressLocator";
@@ -35,8 +36,31 @@ const MISS_PIN: Record<PinAfterMiss, string> = {
   cleared: "O marcador do endereço anterior saiu do mapa. Toque no mapa para marcar o local.",
 };
 
-/** O Salvar viu o marcador chegar: a pessoa confere antes de gravar */
-const CONFIRM_SAVE = "Confira o marcador e toque em Salvar de novo.";
+/** O que muda entre o cadastro de unidade e o pedido do cidadão */
+export interface MapWording {
+  /** Sem marcador nem endereço */
+  empty: string;
+  /** O marcador está no meio da rua ou num nome parecido: o que fazer */
+  adjust: string;
+  /** O botão que espera a busca e para se o marcador chegou ("Salvar", "Continuar") */
+  confirm: string;
+}
+
+export const UNIT_WORDING: MapWording = {
+  empty: "Digite o endereço ou toque no mapa para marcar a porta da unidade.",
+  adjust: "Arraste até a porta da unidade.",
+  confirm: "Salvar",
+};
+
+/** Quem registra o problema pode não estar no lugar: o endereço digitado basta para marcar */
+export const ISSUE_WORDING: MapWording = {
+  empty: "Use sua localização, digite a rua abaixo ou toque no mapa para marcar o local.",
+  adjust: "Se souber o ponto exato, arraste o marcador até ele.",
+  confirm: "Continuar",
+};
+
+/** O botão viu o marcador chegar: a pessoa confere antes de seguir */
+const confirmText = (wording: MapWording) => `Confira o marcador e toque em ${wording.confirm} de novo.`;
 
 type GpsStatus = Extract<SettledStatus, { kind: "gps" }>;
 
@@ -50,30 +74,31 @@ function gpsText({ accuracy, filled }: GpsStatus): string {
   return notes.filter(Boolean).join(" ");
 }
 
-function foundText({ precision, street, similar }: Extract<SettledStatus, { kind: "found" }>): string {
+function foundText({ precision, street, similar }: Extract<SettledStatus, { kind: "found" }>, wording: MapWording): string {
   // Nome parecido: o marcador foi, mas a pessoa confere se é mesmo essa rua
-  if (similar) return `No mapa, o nome mais parecido é “${street}”: confira o nome da rua. Marcador aproximado: arraste até a porta da unidade.`;
+  const adjust = wording.adjust.charAt(0).toLowerCase() + wording.adjust.slice(1);
+  if (similar) return `No mapa, o nome mais parecido é “${street}”: confira o nome da rua. Marcador aproximado: ${adjust}`;
   return precision === "address"
     ? "Marcador no endereço encontrado. Confira e arraste se precisar."
-    : `Marcador no meio da ${street}: posição aproximada. Arraste até a porta da unidade.`;
+    : `Marcador no meio da ${street}: posição aproximada. ${wording.adjust}`;
 }
 
 /** A linha do mapa (lida pelo leitor de tela a cada mudança). */
-export function statusText(status: LocatorStatus): string {
-  const text = baseText(status);
-  return status.kind !== "searching" && status.confirm ? `${text} ${CONFIRM_SAVE}` : text;
+export function statusText(status: LocatorStatus, wording: MapWording = UNIT_WORDING): string {
+  const text = baseText(status, wording);
+  return status.kind !== "searching" && status.confirm ? `${text} ${confirmText(wording)}` : text;
 }
 
-function baseText(status: LocatorStatus): string {
+function baseText(status: LocatorStatus, wording: MapWording): string {
   switch (status.kind) {
     case "empty":
-      return "Digite o endereço ou toque no mapa para marcar a porta da unidade.";
+      return wording.empty;
     case "saved":
       return "Marcador na posição salva da unidade. Arraste ou toque no mapa para mudar.";
     case "searching":
       return "Procurando o endereço no mapa…";
     case "found":
-      return foundText(status);
+      return foundText(status, wording);
     case "kept":
       return status.similarTo
         ? `No mapa, o nome mais parecido é “${status.similarTo}”, mas o marcador continua ${KEPT_WHERE[status.source]}.`

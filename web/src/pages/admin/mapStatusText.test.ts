@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CITY_CENTER } from "@/config/city";
-import { formatDistance, gpsProblem, statusText } from "./mapStatusText";
+import { formatDistance, gpsProblem, ISSUE_WORDING, statusText } from "./mapStatusText";
 
 const CACOAL = { lat: -11.438, lng: -61.447 };
 
@@ -68,3 +68,15 @@ describe("gpsProblem", () => {
   });
 });
 
+describe("frases do problema na rua", () => {
+  it("sem marcador, convida a usar a localização ou digitar o endereço", () => {
+    expect(statusText({ kind: "empty" }, ISSUE_WORDING)).toBe("Use sua localização, digite a rua abaixo ou toque no mapa para marcar o local.");
+  });
+
+  it("rua achada: aproximado basta, arrastar só se souber; a parada pede o Continuar", () => {
+    const found = { kind: "found", precision: "street", street: "Rua Rio Madeira", similar: false, confirm: true } as const;
+    expect(statusText(found, ISSUE_WORDING)).toBe(
+      "Marcador no meio da Rua Rio Madeira: posição aproximada. Se souber o ponto exato, arraste o marcador até ele. Confira o marcador e toque em Continuar de novo.",
+    );
+  });
+});

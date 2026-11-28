@@ -1,4 +1,4 @@
-import { Button } from "@mantine/core";
+import { Button, Loader } from "@mantine/core";
 import { IconArrowLeft, IconArrowRight, IconSend } from "@tabler/icons-react";
 import { useCallback, useRef, type ReactNode, type Ref } from "react";
 import { BottomSheet } from "@/components/sheet/BottomSheet";
@@ -36,10 +36,13 @@ interface FlowFooterProps {
   /** Último passo: "Enviar pedido" */
   submit?: boolean;
   loading?: boolean;
+  /** O Continuar espera a busca do endereço: o indicador gira, mas o botão segue ativo (e com o foco) */
+  checking?: boolean;
 }
 
 /** Ações fixas no rodapé: Voltar e Continuar / Enviar pedido (56 px). */
-export function FlowFooter({ onBack, onNext, submit = false, loading = false }: FlowFooterProps) {
+export function FlowFooter({ onBack, onNext, submit = false, loading = false, checking = false }: FlowFooterProps) {
+  const nextIcon = submit ? <IconSend size={20} aria-hidden /> : <IconArrowRight size={20} aria-hidden />;
   return (
     <div className={classes.footer}>
       <div className={classes.footerInner}>
@@ -60,9 +63,10 @@ export function FlowFooter({ onBack, onNext, submit = false, loading = false }: 
           size="lg"
           radius="xl"
           className={classes.footerButton}
-          rightSection={submit ? <IconSend size={20} aria-hidden /> : <IconArrowRight size={20} aria-hidden />}
+          rightSection={checking ? <Loader size={20} color="var(--button-color)" aria-hidden /> : nextIcon}
           onClick={onNext}
           loading={loading}
+          aria-busy={checking || undefined}
         >
           {submit ? "Enviar pedido" : "Continuar"}
         </Button>

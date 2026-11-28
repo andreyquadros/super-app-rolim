@@ -1,13 +1,16 @@
 import { useForm, type UseFormReturnType } from "@mantine/form";
 import { IconWifiOff } from "@tabler/icons-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { SubmittedPanel } from "@/components/SubmittedPanel";
 import { uploadIssuePhoto } from "@/data/files";
 import { createIssue, newIssueId } from "@/data/requests";
 import { suggestedUnit } from "@/domain/catalog";
 import type { Building } from "@/domain/types";
 import { useOnline } from "@/hooks/useOnline";
+import { usePressHold } from "@/hooks/usePressHold";
 import { usePublicUnits, type PublicUnits } from "@/hooks/usePublicUnits";
+import { reveal } from "@/lib/reveal";
+import { PIN_LOOK_MS } from "@/pages/admin/seenPin";
 import { CategoryStep } from "./CategoryStep";
 import { DetailsStep } from "./DetailsStep";
 import { FlowFrame } from "./flow/FlowFrame";
@@ -16,11 +19,12 @@ import { REVIEW_FIELDS, useFlow, type Flow, type Prepared } from "./flow/useFlow
 import { INITIAL_ISSUE, ISSUE_TOTAL_STEPS, issueDraft, issueReachableStep, issueValidators, STEP_FIELDS, type IssueDraft, type IssueFormValues } from "./issueForm";
 import { LocationStep } from "./LocationStep";
 import { ReviewStep } from "./ReviewStep";
+import { useIssueLocator, type IssueLocator } from "./useIssueLocator";
 
 const QUESTIONS = ["Qual é o problema?", "Onde fica?", "Conte o que aconteceu", "Confira e envie"] as const;
 const LEADS = [
   "Toque no tipo que mais combina. Na dúvida, escolha “Outro problema”.",
-  "Toque no mapa para marcar o lugar exato, ou use sua localização. Dá para arrastar o marcador.",
+  "Não está no lugar? Sem problema: digite a rua e o mapa vai até ela. Dá para arrastar o marcador.",
   "Quanto mais detalhes, mais fácil para a equipe resolver.",
   "Veja se está tudo certo antes de enviar.",
 ] as const;
@@ -83,6 +87,41 @@ function OfflineNote({ photo, onRemovePhoto }: { photo: Blob | null; onRemovePho
   );
 }
 
+/** O passo do mapa e do endereço */
+const LOCATION_STEP = 2;
+
+/** O marcador chegou durante o Continuar: a linha do mapa e o mapa à vista, com o foco no mapa. */
+function revealMap(root: HTMLElement | null) {
+  const field = root?.querySelector<HTMLElement>("[data-map-field]");
+  if (!field) return;
+  field.querySelector<HTMLElement>(".leaflet-container")?.focus({ preventScroll: true });
+  reveal(field);
+}
+
+/**
+ * Antes de sair do passo do local: o Continuar tira o foco do campo e começa a
+ * busca da rua, então espera a resposta. Se ela levou o marcador, a pessoa
+ * confere antes de seguir (e um segundo toque logo em seguida não pula a
+ * conferência).
+ */
+function useLocationCheck(locator: IssueLocator, root: RefObject<HTMLDivElement | null>) {
+  const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
+  const check = async (): Promise<boolean> => {
+    const outcome = await locator.settle(locator.query());
+    if (outcome === "moved") {
+      stoppedAt.current = performance.now();
+      window.requestAnimationFrame(() => revealMap(root.current));
+    }
+    return outcome === "ready";
+  };
+  return (step: number): Promise<boolean> | boolean => {
+    if (step !== LOCATION_STEP) return true;
+    // Ainda não deu tempo de ver o marcador que o Continuar anterior pediu para conferir
+    if (performance.now() - stoppedAt.current < PIN_LOOK_MS) return false;
+    return check();
+  };
+}
+
 interface IssueStepsProps {
   wizard: Flow;
   form: IssueForm;
@@ -92,10 +131,11 @@ interface IssueStepsProps {
   online: boolean;
   units: PublicUnits;
   unitChoice: ReturnType<typeof useUnitChoice>;
+  locator: IssueLocator;
 }
 
 /** Conteúdo do passo atual. */
-function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, units, unitChoice }: IssueStepsProps) {
+function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, units, unitChoice, locator }: IssueStepsProps) {
   const { step, move } = wizard;
   const last = step === ISSUE_TOTAL_STEPS;
   return (
@@ -110,7 +150,7 @@ function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, uni
           labelledBy={headingId}
         />
       )}
-      {step === 2 && <LocationStep form={form} />}
+      {step === LOCATION_STEP && <LocationStep form={form} locator={locator} />}
       {step === 3 && (
         <DetailsStep
           form={form}
@@ -138,6 +178,11 @@ export default function NewIssuePage() {
   const form = useForm<IssueFormValues>({ initialValues: INITIAL_ISSUE, validate: issueValidators });
   const units = usePublicUnits();
   const unitChoice = useUnitChoice(form, units.units);
+  const locator = useIssueLocator(form);
+  // Com o dedo no mapa, num campo ou no Continuar, a resposta da busca espera o fim do toque
+  const rootRef = useRef<HTMLDivElement>(null);
+  usePressHold(rootRef, locator.hold);
+  const beforeNext = useLocationCheck(locator, rootRef);
   const wizard = useFlow({
     form,
     total: ISSUE_TOTAL_STEPS,
@@ -145,6 +190,7 @@ export default function NewIssuePage() {
     stepFields: STEP_FIELDS,
     dirty: form.isDirty() || photo !== null,
     online,
+    beforeNext,
   });
 
   const submit = () =>
@@ -163,7 +209,7 @@ export default function NewIssuePage() {
   }
 
   return (
-    <FlowFrame flow={wizard} headingId={headingId} question={QUESTIONS[wizard.step - 1]} lead={LEADS[wizard.step - 1]} onSubmit={submit}>
+    <FlowFrame flow={wizard} rootRef={rootRef} headingId={headingId} question={QUESTIONS[wizard.step - 1]} lead={LEADS[wizard.step - 1]} onSubmit={submit}>
       <IssueSteps
         wizard={wizard}
         form={form}
@@ -173,6 +219,7 @@ export default function NewIssuePage() {
         online={online}
         units={units}
         unitChoice={unitChoice}
+        locator={locator}
       />
     </FlowFrame>
   );
