@@ -80,9 +80,8 @@ test("GPS no destino e depois a rua do problema: o Continuar oferece levar o mar
   // O semáforo é na Avenida Curitiba, não onde a pessoa está agora
   await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(mapStatus(page)).toHaveText(
-    "Achamos o endereço no mapa, mas o marcador continua na sua localização. Se o problema é nessa rua, toque em “Levar o marcador para este endereço”. Se é onde o marcador está, toque em Continuar.",
-  );
+  await expect(mapStatus(page)).toHaveText(`Achamos o endereço no mapa, mas o marcador continua na sua localização. ${CONFIRM}`);
+  await expect(page.getByTestId("oferta-do-mapa")).toContainText("Se o problema é na rua digitada");
   await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
   await expect(map(page)).toHaveAttribute("data-lat", gpsLat ?? "");
 
@@ -107,6 +106,39 @@ test("GPS no lugar do problema: o segundo Continuar segue com o marcador onde es
   await page.waitForTimeout(LOOK_MS);
   await page.getByRole("button", { name: "Continuar" }).click();
   await tellWhatHappened(page, "Semáforo desligado");
+});
+
+test("toque no mapa e depois outra rua digitada: o Continuar para e mostra a oferta", async ({ page }) => {
+  await mockServices(page);
+  await startIssue(page, "Sinalização e trânsito");
+  const box = await map(page).locator(".leaflet-container").boundingBox();
+  if (!box) throw new Error("mapa sem tamanho");
+  await map(page).locator(".leaflet-container").click({ position: { x: box.width * 0.3, y: box.height * 0.4 } });
+  await expect(map(page)).toHaveAttribute("data-source", "manual");
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("textbox", { name: "Logradouro" }).fill("Curitiba");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(mapStatus(page)).toHaveText(`Achamos o endereço no mapa, mas o marcador continua onde você colocou. ${CONFIRM}`);
+  await expect(page.getByRole("button", { name: OFFER })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Onde fica?" })).toBeVisible();
+});
+
+test("GPS no lugar do problema e só o número digitado: segue sem oferecer o meio da rua", async ({ page, context }) => {
+  // O OpenStreetMap de Rolim de Moura quase nunca tem o número: o GPS preenche só a rua
+  await mockServices(page, { reverse: { road: "Avenida Norte Sul", suburb: "Centro" } });
+  await useLocation(context, GPS, 20);
+  await startIssue(page, "Ruas e calçadas");
+  await page.getByRole("button", { name: "Usar minha localização" }).click();
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("Norte Sul");
+  const gpsLat = await map(page).getAttribute("data-lat");
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("textbox", { name: "Número" }).fill("500");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await tellWhatHappened(page, "Buraco na frente de casa");
+  await page.getByRole("button", { name: "Voltar" }).click();
+  await expect(map(page)).toHaveAttribute("data-lat", gpsLat ?? "");
+  await expect(page.getByRole("button", { name: OFFER })).toHaveCount(0);
 });
 
 test("animal na rua já vem para a secretaria do Meio Ambiente, com GPS", async ({ page, context }) => {

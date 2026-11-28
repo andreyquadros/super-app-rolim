@@ -3,7 +3,7 @@ import { useRef } from "react";
 import type { StreetQuery } from "@/data/geocoding";
 import { distanceMeters, type LatLng } from "@/domain/geo";
 import type { GeolocationFix } from "@/hooks/useGeolocation";
-import { GPS_ACCURACY_WARN_METERS, isPreciseFix } from "@/pages/admin/addressLocator";
+import { GPS_ACCURACY_WARN_METERS, isPreciseFix, streetKeyOf } from "@/pages/admin/addressLocator";
 import { gpsFill, type AddressFields } from "@/pages/admin/buildingFormModel";
 import { gpsProblem } from "@/pages/admin/mapStatusText";
 import { useAddressLocator, type AddressLocator } from "@/pages/admin/useAddressLocator";
@@ -27,36 +27,43 @@ export interface IssueLocator extends AddressLocator {
 
 const queryOf = ({ streetType, streetName, number }: IssueFormValues): StreetQuery => ({ streetType, streetName, number });
 
+/** Os campos que o endereço do ponto de antes deixou e que não servem para o ponto novo */
+const STALE_PATHS = ["streetName", "number", "neighborhood"] as const;
+
 /**
  * O endereço do ponto marcado completa os campos vazios e os que ele mesmo
- * preencheu antes (outro toque, outro lugar), nunca o que a pessoa digitou.
- * Resposta que chega depois de o marcador ir para longe é de outro lugar.
+ * preencheu antes (outro toque, outro lugar), nunca o que a pessoa digitou. O
+ * que veio do ponto de antes e o ponto novo não traz (ou a resposta falhou)
+ * sai. Resposta que chega depois de o marcador ir para longe é de outro lugar.
+ * A rua do ponto fica guardada no localizador: buscar essa mesma rua depois
+ * (ela completou o número) não oferece levar o marcador para o meio dela.
  */
 function useMapAddress(form: IssueForm, locator: AddressLocator) {
   const filledByMap = useRef<Partial<Record<AddressPath, string>>>({});
+  const stillFromMap = (values: IssueFormValues, path: AddressPath) => values[path] !== "" && values[path] === filledByMap.current[path];
   return async (point: LatLng, fromGps: boolean) => {
     const found = await locator.reverse(point);
-    if (!found) return;
     locator.hold.run(() => {
       const values = form.getValues();
       if (!values.point || distanceMeters(values.point, point) > GPS_ACCURACY_WARN_METERS) return;
+      const reply = found ?? {};
       // O que o mapa preencheu antes conta como vazio
       const view = Object.fromEntries(
-        ADDRESS_PATHS.map((path) => [path, values[path] === filledByMap.current[path] && path !== "streetType" ? "" : values[path]]),
+        ADDRESS_PATHS.map((path) => [path, path !== "streetType" && stillFromMap(values, path) ? "" : values[path]]),
       ) as unknown as AddressFields;
-      const changes: Partial<AddressFields> = gpsFill(view, found);
-      // O número e o bairro que o mapa pôs para o ponto de antes não servem para este: saem
-      for (const path of ["number", "neighborhood"] as const) {
-        if (changes[path] === undefined && values[path] !== "" && values[path] === filledByMap.current[path]) changes[path] = "";
+      const changes: Partial<AddressFields> = gpsFill(view, reply);
+      for (const path of STALE_PATHS) {
+        if (changes[path] === undefined && stillFromMap(values, path)) changes[path] = "";
       }
       const paths = (Object.keys(changes) as AddressPath[]).filter((path) => changes[path] !== values[path]);
-      if (paths.length === 0) return;
       paths.forEach((path) => {
         const value = changes[path] ?? "";
         filledByMap.current[path] = value;
         form.setFieldValue(path, value);
       });
-      if (fromGps) locator.filledByGps();
+      const pinStreet = reply.streetName ? streetKeyOf(reply.streetType ?? "Rua", reply.streetName) : null;
+      if (fromGps && paths.length > 0) locator.filledByGps(pinStreet);
+      else locator.pinOnStreet(pinStreet);
       // A rua veio do próprio ponto: sair do campo não precisa procurar de novo
       if (changes.streetName) locator.markSearched(queryOf(form.getValues()));
     });

@@ -31,26 +31,21 @@ const LEADS = [
 
 const PHOTO_NEEDS_ONLINE = "Para enviar foto é preciso estar conectado. Remova a foto ou tente quando tiver internet.";
 const SEND_FAILED = "Não foi possível enviar. Verifique a conexão e tente novamente.";
-const UNIT_AGAIN = "A secretaria escolhida saiu da lista. Escolha outra ou deixe em branco antes de enviar.";
+const UNIT_AGAIN = "A secretaria escolhida saiu da lista. Escolha outra ou “Não sei” antes de enviar.";
 
 type IssueForm = UseFormReturnType<IssueFormValues>;
 
-interface UnitPick {
-  units: readonly Building[];
-  /** A secretaria à vista é só a sugestão do tipo (a pessoa não escolheu) */
-  suggested: boolean;
-}
-
 /**
  * Checagem final: campos válidos, a secretaria ainda na lista e, com foto,
- * internet para enviá-la. Sem internet, a secretaria só sugerida fica de fora:
- * a lista pode ser velha (do aparelho) e uma unidade renomeada ou desativada
- * faria o servidor recusar o pedido na sincronização, sem ninguém ver.
+ * internet para enviá-la. Sem internet o pedido vai sem secretaria (a
+ * prefeitura encaminha): a lista do aparelho pode ser velha, e uma unidade
+ * renomeada ou desativada faria o servidor recusar o pedido na sincronização,
+ * sem ninguém ver.
  */
-function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean, pick: UnitPick): Prepared<IssueDraft> {
+function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: boolean, units: readonly Building[]): Prepared<IssueDraft> {
   if (form.validate().hasErrors) return { error: REVIEW_FIELDS };
-  const buildingId = !online && pick.suggested ? null : form.values.buildingId;
-  const unit = buildingId ? (pick.units.find((b) => b.id === buildingId) ?? null) : null;
+  const buildingId = online ? form.values.buildingId : null;
+  const unit = buildingId ? (units.find((b) => b.id === buildingId) ?? null) : null;
   if (buildingId && !unit) return { error: UNIT_AGAIN };
   const draft = issueDraft(form.values, id, unit);
   if (!draft) return { error: REVIEW_FIELDS };
@@ -62,14 +57,21 @@ function prepareIssue(form: IssueForm, id: string, photo: Blob | null, online: b
  * A secretaria vem escolhida pelo tipo do problema (o animal vai para o Meio
  * Ambiente) até a pessoa escolher outra ou apagar: depois disso vale a dela.
  */
-function useUnitChoice(form: IssueForm, units: readonly Building[]) {
+function useUnitChoice(form: IssueForm, list: PublicUnits) {
   const [chosenByHand, setChosenByHand] = useState(false);
+  const { units, loading, error } = list;
   const category = form.values.category;
   const suggestion = category ? (suggestedUnit(category, units)?.id ?? null) : null;
   useEffect(() => {
     if (!chosenByHand && form.getValues().buildingId !== suggestion) form.setFieldValue("buildingId", suggestion);
     // `form` é estável: reage à sugestão e à escolha da pessoa
   }, [suggestion, chosenByHand]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A secretaria escolhida saiu da lista (desativada no meio do caminho): o campo volta a "Não sei"
+  const chosen = form.values.buildingId;
+  const gone = !loading && !error && chosen !== null && !units.some((b) => b.id === chosen);
+  useEffect(() => {
+    if (gone) form.setFieldValue("buildingId", null);
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     suggested: !chosenByHand && suggestion !== null && form.values.buildingId === suggestion,
     choose: (id: string | null) => {
@@ -98,9 +100,9 @@ function OfflineNote({ photo, onRemovePhoto }: { photo: Blob | null; onRemovePho
   );
 }
 
-/** A secretaria que vai no pedido, como a revisão mostra (sem internet, a só sugerida não vai: prepareIssue) */
-function reviewedUnit(buildingId: string | null, units: readonly Building[], online: boolean, suggested: boolean): string | null {
-  if (!buildingId || (!online && suggested)) return null;
+/** A secretaria que vai no pedido, como a revisão mostra (sem internet, nenhuma: prepareIssue) */
+function reviewedUnit(buildingId: string | null, units: readonly Building[], online: boolean): string | null {
+  if (!buildingId || !online) return null;
   return units.find((b) => b.id === buildingId)?.name ?? null;
 }
 
@@ -130,17 +132,23 @@ function useLocationCheck(locator: IssueLocator, root: RefObject<HTMLDivElement 
     window.requestAnimationFrame(() => revealMap(root.current));
     return false;
   };
+  const offerNow = () => {
+    const { offer } = locator.current();
+    return offer ? `${offer.point.lat},${offer.point.lng}` : null;
+  };
   const check = async (): Promise<boolean> => {
+    // A oferta que já estava na tela quando ela tocou: ela leu e decidiu seguir
+    const visible = offerNow();
     // Espera a rua mesmo com o marcador do GPS ou do toque: ela não o move, mas pode oferecer levá-lo
     const outcome = await locator.settle(locator.query(), undefined, { waitForSearch: true });
     if (outcome === "moved") return stop();
     if (outcome !== "ready") return false;
-    // O GPS marcou onde a pessoa está e a rua digitada é outra (ela não está no lugar do
-    // problema): para uma vez e mostra a oferta; o Continuar seguinte vale o marcador como está
-    const { source, offer } = locator.current();
-    const offerKey = offer ? `${offer.point.lat},${offer.point.lng}` : null;
-    if (source === "gps" && offerKey && offerKey !== offerShown.current) {
-      offerShown.current = offerKey;
+    // A rua digitada é outra que a do marcador e a oferta de levá-lo chegou durante a espera
+    // (o GPS marcou onde ela está, longe do problema): para uma vez para ela ver
+    const offer = offerNow();
+    if (offer && offer !== visible && offer !== offerShown.current) {
+      offerShown.current = offer;
+      locator.askToConfirm();
       return stop();
     }
     return true;
@@ -194,7 +202,7 @@ function IssueSteps({ wizard, form, headingId, photo, onPhotoChange, online, uni
           onUnitChange={unitChoice.choose}
         />
       )}
-      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={reviewedUnit(form.values.buildingId, units.units, online, unitChoice.suggested)} />}
+      {last && <ReviewStep values={form.values} photo={photo} onEdit={move} unitName={reviewedUnit(form.values.buildingId, units.units, online)} />}
       {last && !online && <OfflineNote photo={photo} onRemovePhoto={() => onPhotoChange(null)} />}
     </>
   );
@@ -208,7 +216,7 @@ export default function NewIssuePage() {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const form = useForm<IssueFormValues>({ initialValues: INITIAL_ISSUE, validate: issueValidators });
   const units = usePublicUnits();
-  const unitChoice = useUnitChoice(form, units.units);
+  const unitChoice = useUnitChoice(form, units);
   const locator = useIssueLocator(form);
   // Com o dedo no mapa, num campo ou no Continuar, a resposta da busca espera o fim do toque
   const rootRef = useRef<HTMLDivElement>(null);
@@ -226,7 +234,7 @@ export default function NewIssuePage() {
 
   const submit = () =>
     void wizard.send(
-      () => prepareIssue(form, issueId, photo, online, { units: units.units, suggested: unitChoice.suggested }),
+      () => prepareIssue(form, issueId, photo, online, units.units),
       async (draft, author) => {
         const photoPath = photo ? await uploadIssuePhoto(author.uid, issueId, photo) : null;
         return createIssue({ ...draft, photoPath }, author);

@@ -29,7 +29,8 @@ function normalize(text: string): string {
 
 function matches(request: CitizenRequest, term: string): boolean {
   if (!term) return true;
-  const haystack = [request.protocol, request.title, request.citizenName, requestSubtitle(request)].join(" ");
+  const units = request.kind === "ombudsman" ? [request.buildingName, request.placeName ?? ""] : [request.buildingName ?? ""];
+  const haystack = [request.protocol, request.title, request.citizenName, requestSubtitle(request), ...units].join(" ");
   return normalize(haystack).includes(normalize(term));
 }
 

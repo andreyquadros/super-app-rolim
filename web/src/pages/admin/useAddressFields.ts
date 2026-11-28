@@ -4,7 +4,7 @@ import { readAddressText, readTypedAddress, type TypedContext } from "@/domain/a
 import { isCityOnly } from "@/domain/addressText";
 import { distanceMeters, type LatLng } from "@/domain/geo";
 import type { GeolocationFix } from "@/hooks/useGeolocation";
-import { GPS_ACCURACY_WARN_METERS, isPreciseFix } from "./addressLocator";
+import { GPS_ACCURACY_WARN_METERS, isPreciseFix, streetKeyOf } from "./addressLocator";
 import { cepFill, gpsFill, typedAddressFill, type AddressFields, type AddressStart, type BuildingValues } from "./buildingFormModel";
 import type { CepFieldHandle, CepFound } from "./CepField";
 import { gpsProblem } from "./mapStatusText";
@@ -87,9 +87,10 @@ async function fillFromPoint({ form, locator }: Fields, point: LatLng) {
     const changes = gpsFill(values, found);
     if (Object.keys(changes).length === 0) return;
     fill(form, changes);
-    locator.filledByGps();
+    const filled = form.getValues();
+    locator.filledByGps(changes.streetName ? streetKeyOf(filled.streetType, filled.streetName) : null);
     // A rua veio do próprio ponto: sair do campo não precisa procurar de novo
-    if (changes.streetName) locator.markSearched(form.getValues());
+    if (changes.streetName) locator.markSearched(filled);
   });
 }
 

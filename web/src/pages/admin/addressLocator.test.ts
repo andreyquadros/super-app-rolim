@@ -11,6 +11,7 @@ import {
   isPreciseFix,
   placedByGps,
   placedByHand,
+  pinOnStreet,
   searchFailed,
   pinChangedSince,
   startSearch,
@@ -243,3 +244,30 @@ describe("confirmed", () => {
     expect(confirmed(state)).toBe(state);
   });
 });
+
+describe("rua do próprio marcador", () => {
+  const gpsPin = { lat: -11.7262, lng: -61.7791 };
+
+  it("a rua que o GPS preencheu, procurada de novo, não oferece o meio dela", () => {
+    const gps = filledByGps(placedByGps(20), streetKeyOf("Avenida", "Curitiba"));
+    expect(gps.pinStreet).toBe("avenida curitiba");
+    const { state, pin } = afterSearch(gps, CURITIBA, gpsPin, "avenida curitiba");
+    expect(pin).toBe("keep");
+    expect(state.status.kind).toBe("matches");
+    expect(state.offer).toBeNull();
+  });
+
+  it("outra rua continua oferecendo levar o marcador", () => {
+    const gps = filledByGps(placedByGps(20), streetKeyOf("Avenida", "Norte Sul"));
+    const { state } = afterSearch(gps, CURITIBA, gpsPin, "avenida curitiba");
+    expect(state.status.kind).toBe("kept");
+    expect(state.offer).not.toBeNull();
+  });
+
+  it("toque no mapa também guarda a rua; a busca não muda isso", () => {
+    expect(pinOnStreet(placedByHand(gpsPin), "rua x").pinStreet).toBe("rua x");
+    const search = { source: "search", status: { kind: "empty" }, offer: null, pinStreet: "rua a" } as const;
+    expect(pinOnStreet(search, "rua x").pinStreet).toBe("rua a");
+  });
+});
+

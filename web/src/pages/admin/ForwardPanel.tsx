@@ -12,20 +12,25 @@ import { unitOptions } from "@/domain/units";
 import { useBuildings } from "@/hooks/useAdminData";
 import { errorMessage } from "@/lib/errors";
 
-const COPY: Record<RequestKind, { word: string; sent: string; none: string }> = {
-  issues: { word: "Secretaria", sent: "Pedido encaminhado para", none: "Nenhuma secretaria com esse nome" },
-  ombudsman: { word: "Unidade", sent: "Manifestação encaminhada para", none: "Nenhuma unidade com esse nome" },
+const COPY: Record<RequestKind, { word: string; sent: string; by: string; none: string }> = {
+  issues: { word: "Secretaria", sent: "Pedido encaminhado para", by: "Encaminhado por", none: "Nenhuma secretaria ou unidade com esse nome" },
+  ombudsman: { word: "Unidade", sent: "Manifestação encaminhada para", by: "Encaminhada por", none: "Nenhuma unidade com esse nome" },
 };
 
 interface ForwardFormProps {
   request: CitizenRequest;
   /** Depois de encaminhar: o foco vai para o título do painel (o formulário some ou recomeça) */
   onForwarded: () => void;
+  /**
+   * O encaminhamento vai tirar o pedido da vista de quem encaminhou (ouvidoria
+   * para unidade fora do acesso dela): `true` antes de gravar, `false` se falhar.
+   */
+  onLeaving?: (leaving: boolean) => void;
 }
 
 /** Escolher a outra secretaria, o motivo (vai para as observações internas) e encaminhar. */
-function ForwardForm({ request, onForwarded }: ForwardFormProps) {
-  const { actor } = useAuth();
+function ForwardForm({ request, onForwarded, onLeaving }: ForwardFormProps) {
+  const { actor, buildingScope } = useAuth();
   const copy = COPY[request.kind];
   const { data, loading } = useBuildings("PUBLIC");
   const targets = (data ?? []).filter((b) => b.active && b.id !== request.buildingId);
@@ -37,6 +42,9 @@ function ForwardForm({ request, onForwarded }: ForwardFormProps) {
     const target = targets.find((b) => b.id === to);
     if (!actor || !target) return;
     setBusy(true);
+    // Na ouvidoria, unidade fora do acesso: o pedido sai da lista dela já na gravação local
+    const leaves = request.kind === "ombudsman" && buildingScope !== null && !buildingScope.includes(target.id);
+    if (leaves) onLeaving?.(true);
     try {
       await forwardRequest(request, target, reason || null, actor);
       notifications.show({ message: `${copy.sent} ${target.name}.`, color: "mata" });
@@ -44,6 +52,7 @@ function ForwardForm({ request, onForwarded }: ForwardFormProps) {
       setReason("");
       onForwarded();
     } catch (e: unknown) {
+      if (leaves) onLeaving?.(false);
       // Notificação, e não aviso no formulário: na ouvidoria o pedido pode já ter saído da lista
       notifications.show({ title: "Não foi possível encaminhar", message: errorMessage(e), color: "barro" });
     } finally {
@@ -84,7 +93,7 @@ function LastForward({ request }: { request: CitizenRequest }) {
   if (!request.forwardedByName) return null;
   return (
     <Text size="sm" c="dimmed">
-      Encaminhado por {request.forwardedByName}
+      {COPY[request.kind].by} {request.forwardedByName}
       {request.forwardedAt ? ` em ${formatDateTime(request.forwardedAt)}` : ""}.
     </Text>
   );
@@ -94,7 +103,7 @@ function LastForward({ request }: { request: CitizenRequest }) {
  * A secretaria (ou unidade) que atende o pedido e, para quem o atende, o
  * encaminhamento para outra: o cidadão escolheu errado ou não escolheu.
  */
-export function ForwardPanel({ request }: { request: CitizenRequest }) {
+export function ForwardPanel({ request, onLeaving }: { request: CitizenRequest; onLeaving?: (leaving: boolean) => void }) {
   const { isManager, buildingScope } = useAuth();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { word } = COPY[request.kind];
@@ -110,7 +119,12 @@ export function ForwardPanel({ request }: { request: CitizenRequest }) {
         <Text fw={600}>{request.buildingName || none}</Text>
         <LastForward request={request} />
         {mine && open && (
-          <ForwardForm key={`${request.id}-${request.buildingId ?? ""}`} request={request} onForwarded={() => titleRef.current?.focus()} />
+          <ForwardForm
+            key={`${request.id}-${request.buildingId ?? ""}`}
+            request={request}
+            onForwarded={() => titleRef.current?.focus()}
+            onLeaving={onLeaving}
+          />
         )}
       </Stack>
     </Paper>

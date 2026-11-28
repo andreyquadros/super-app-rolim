@@ -63,4 +63,16 @@ describe("splitLinks", () => {
     expect(splitLinks(text).map((p) => p.text).join("")).toBe(text);
     expect(splitLinks(text).find((p) => p.href)?.text).toBe("https://exemplo.gov.br/a_b");
   });
+
+  it("o sublinhado do próprio endereço fica (vídeo do YouTube)", () => {
+    const parts = splitLinks("Assista: https://youtu.be/AbCdEfGhIj_ hoje");
+    expect(parts.find((p) => p.href)?.text).toBe("https://youtu.be/AbCdEfGhIj_");
+  });
+
+  it("reticências ou hífen colados antes do endereço não impedem o link", () => {
+    const links = (text: string) => splitLinks(text).filter((p) => p.href).map((p) => p.text);
+    expect(links("Mais no site...https://exemplo.gov.br")).toEqual(["https://exemplo.gov.br"]);
+    expect(links("-https://exemplo.gov.br")).toEqual(["https://exemplo.gov.br"]);
+  });
 });
+

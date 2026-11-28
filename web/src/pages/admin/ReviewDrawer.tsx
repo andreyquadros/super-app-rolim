@@ -1,7 +1,7 @@
 import { Alert, Anchor, Button, Divider, Drawer, Group, Paper, Skeleton, Stack, Text, Textarea, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconBrandWhatsapp, IconMail } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StatusTimeline } from "@/components/StatusTimeline";
@@ -108,7 +108,30 @@ interface ReviewDrawerProps {
   onClose: () => void;
 }
 
+/**
+ * O pedido saiu da vista de quem o encaminhou (a gaveta fecha sozinha e a
+ * linha dele some da tabela): o foco vai para o título da página, e não para
+ * o vazio.
+ */
+function useFocusAfterLeaving() {
+  const leaving = useRef(false);
+  return {
+    onLeaving: (value: boolean) => {
+      leaving.current = value;
+    },
+    onExited: () => {
+      if (!leaving.current) return;
+      leaving.current = false;
+      const heading = document.querySelector<HTMLElement>("main h1");
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus();
+    },
+  };
+}
+
 export function ReviewDrawer({ request, onClose }: ReviewDrawerProps) {
+  const leave = useFocusAfterLeaving();
   const [current, setCurrent] = useState(request);
   useEffect(() => {
     if (request) setCurrent(request);
@@ -120,6 +143,7 @@ export function ReviewDrawer({ request, onClose }: ReviewDrawerProps) {
     <Drawer
       opened={request !== null}
       onClose={onClose}
+      onExitTransitionEnd={leave.onExited}
       position="right"
       size="xl"
       title={
@@ -136,7 +160,7 @@ export function ReviewDrawer({ request, onClose }: ReviewDrawerProps) {
           <Title order={2}>{current.title}</Title>
           <CitizenContact uid={current.citizenId} name={current.citizenName} />
           <StatusArea request={current} />
-          <ForwardPanel request={current} />
+          <ForwardPanel request={current} onLeaving={leave.onLeaving} />
           <div>
             <Title order={3} fz="md" mb="sm">
               Histórico

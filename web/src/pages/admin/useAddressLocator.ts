@@ -14,6 +14,7 @@ import {
   confirmed,
   filledByGps,
   initialLocator,
+  pinOnStreet,
   placedByGps,
   placedByHand,
   searchFailed,
@@ -75,8 +76,12 @@ export interface AddressLocator {
   reverse: (point: LatLng) => Promise<Partial<Address> | null>;
   /** O endereço já corresponde ao marcador (veio do GPS): não precisa procurar */
   markSearched: (query: StreetQuery) => void;
-  /** O endereço do ponto do GPS entrou nos campos */
-  filledByGps: () => void;
+  /** O endereço do ponto do GPS entrou nos campos (`streetKey`: a rua, onde o marcador está) */
+  filledByGps: (streetKey?: string | null) => void;
+  /** O endereço do toque trouxe a rua do ponto (a busca dela não oferece levar o marcador) */
+  pinOnStreet: (streetKey: string | null) => void;
+  /** O botão parou para ela conferir (a oferta chegou durante a espera): a linha pede o toque de novo */
+  askToConfirm: () => void;
   /**
    * Resposta da busca que chega durante um toque espera o fim dele (o
    * formulário liga os toques a isto com usePressHold): nada muda debaixo do dedo.
@@ -261,10 +266,12 @@ export function useAddressLocator({ hasSavedPoint, initial, access }: LocatorOpt
     },
     reverse,
     markSearched: (query) => runner.remember(query),
-    filledByGps: () => {
+    filledByGps: (streetKey = null) => {
       unseen.filled(performance.now());
-      commit(filledByGps(current.current));
+      commit(filledByGps(current.current, streetKey));
     },
+    pinOnStreet: (streetKey) => commit(pinOnStreet(current.current, streetKey)),
+    askToConfirm: () => commit(askToConfirm(current.current)),
     hold,
     seenNow,
     handPlacements: () => handPlacements.current,

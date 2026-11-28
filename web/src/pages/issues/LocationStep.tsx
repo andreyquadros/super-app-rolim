@@ -1,12 +1,12 @@
 import { Autocomplete, Button, Loader, Select, TextInput } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
-import { IconAlertTriangle, IconCrosshair, IconCurrentLocation, IconMapPinExclamation } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCrosshair, IconCurrentLocation, IconMapPin, IconMapPinExclamation } from "@tabler/icons-react";
 import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { AimedPicker } from "@/components/map/AimedPicker";
-import { CITY_CENTER, NEIGHBORHOODS } from "@/config/city";
+import { CITY_CENTER, CITY_NAME, NEIGHBORHOODS } from "@/config/city";
 import { readTypedAddress } from "@/domain/addressLine";
 import { STREET_TYPES } from "@/domain/catalog";
-import type { LatLng } from "@/domain/geo";
+import { isInsideMunicipality, type LatLng } from "@/domain/geo";
 import { MAX_NUMBER_LENGTH } from "@/domain/streetPrefix";
 import { typedAddressFill } from "@/pages/admin/buildingFormModel";
 import { MapOffer, MapStatus } from "@/pages/admin/MapStatus";
@@ -54,8 +54,22 @@ function GpsButton({ gps }: { gps: ReturnType<typeof useMyLocation> }) {
   );
 }
 
-/** O erro do ponto depois do Continuar (fora do município, a linha do mapa já avisa na hora). */
-function PointError({ form }: { form: IssueForm }) {
+/**
+ * Fora do município: o aviso fica enquanto o ponto estiver fora (a linha do
+ * mapa troca de frase na próxima busca). Quando a própria linha já diz isso,
+ * não repete. Depois do Continuar, o erro do ponto.
+ */
+function PointError({ form, locator }: StepProps) {
+  const { point } = form.values;
+  const outside = point !== null && !isInsideMunicipality(point);
+  if (outside && locator.state.status.kind !== "outside") {
+    return (
+      <p className={flow.error} data-flow-error tabIndex={-1}>
+        <IconMapPinExclamation size={20} aria-hidden />
+        O marcador está fora de {CITY_NAME}. A prefeitura só atende dentro da linha tracejada.
+      </p>
+    );
+  }
   if (!form.errors.point) return null;
   return (
     <p className={flow.error} data-flow-error tabIndex={-1}>
@@ -110,8 +124,24 @@ function IssueMap({ form, locator }: StepProps) {
       >
         Marcar o centro do mapa
       </Button>
-      <PointError form={form} />
+      <OfferNote locator={locator} />
+      <PointError form={form} locator={locator} />
     </div>
+  );
+}
+
+/**
+ * O que fazer com "Levar o marcador para este endereço" (no alto do mapa).
+ * Fica abaixo do mapa: aparecer ou sumir não o empurra entre dois toques.
+ */
+function OfferNote({ locator }: { locator: IssueLocator }) {
+  if (!locator.state.offer) return null;
+  return (
+    <p className={flow.note} data-testid="oferta-do-mapa">
+      <IconMapPin size={20} aria-hidden />
+      Se o problema é na rua digitada, toque em “Levar o marcador para este endereço”, no alto do mapa. Se é onde o marcador está, toque em
+      Continuar.
+    </p>
   );
 }
 

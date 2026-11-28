@@ -44,15 +44,12 @@ export interface MapWording {
   adjust: string;
   /** O botão que espera a busca e para se o marcador chegou ("Salvar", "Continuar") */
   confirm: string;
-  /** Depois de "o marcador continua…": o que fazer com a oferta de levá-lo (vazio no painel) */
-  keptHint: string;
 }
 
 export const UNIT_WORDING: MapWording = {
   empty: "Digite o endereço ou toque no mapa para marcar a porta da unidade.",
   adjust: "Arraste até a porta da unidade.",
   confirm: "Salvar",
-  keptHint: "",
 };
 
 /** Quem registra o problema pode não estar no lugar: o endereço digitado basta para marcar */
@@ -60,7 +57,6 @@ export const ISSUE_WORDING: MapWording = {
   empty: "Use sua localização, digite a rua abaixo ou toque no mapa para marcar o local.",
   adjust: "Se souber, arraste até o ponto exato.",
   confirm: "Continuar",
-  keptHint: "Se o problema é nessa rua, toque em “Levar o marcador para este endereço”. Se é onde o marcador está, toque em Continuar.",
 };
 
 /** O botão viu o marcador chegar: a pessoa confere antes de seguir */
@@ -103,12 +99,10 @@ function baseText(status: LocatorStatus, wording: MapWording): string {
       return "Procurando o endereço no mapa…";
     case "found":
       return foundText(status, wording);
-    case "kept": {
-      const kept = status.similarTo
+    case "kept":
+      return status.similarTo
         ? `No mapa, o nome mais parecido é “${status.similarTo}”, mas o marcador continua ${KEPT_WHERE[status.source]}.`
         : `Achamos o endereço no mapa, mas o marcador continua ${KEPT_WHERE[status.source]}.`;
-      return wording.keptHint ? `${kept} ${wording.keptHint}` : kept;
-    }
     case "matches":
       return "O marcador já está perto desse endereço.";
     case "not-found":

@@ -18,7 +18,9 @@ export function requestSubtitle(request: CitizenRequest): string {
     const { streetType, streetName, neighborhood } = request.address;
     return `${categoryOf(request.category).label} · ${streetType} ${streetName}, ${neighborhood}`;
   }
-  return `${ombudsmanTypeOf(request.type).label} · ${request.placeName ?? request.buildingName}`;
+  // Encaminhada: onde foi o atendimento e a unidade que responde agora
+  const unit = request.placeName ? `${request.placeName} → ${request.buildingName}` : request.buildingName;
+  return `${ombudsmanTypeOf(request.type).label} · ${unit}`;
 }
 
 const UPDATED_CHIP_MS = 3000;

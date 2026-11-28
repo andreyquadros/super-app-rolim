@@ -80,10 +80,4 @@ describe("frases do problema na rua", () => {
     );
   });
 
-  it("marcador do GPS longe da rua digitada: diz como levar o marcador ou seguir", () => {
-    expect(statusText({ kind: "kept", source: "gps", similarTo: null }, ISSUE_WORDING)).toBe(
-      "Achamos o endereço no mapa, mas o marcador continua na sua localização. Se o problema é nessa rua, toque em “Levar o marcador para este endereço”. Se é onde o marcador está, toque em Continuar.",
-    );
-    expect(statusText({ kind: "kept", source: "gps", similarTo: null })).toBe("Achamos o endereço no mapa, mas o marcador continua na sua localização.");
-  });
 });

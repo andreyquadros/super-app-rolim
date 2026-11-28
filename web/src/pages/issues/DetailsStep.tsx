@@ -41,7 +41,7 @@ export function DetailsStep({ form, photo, onPhotoChange, onError, online, units
         {...form.getInputProps("description")}
       />
       <PhotoPicker value={photo} onChange={onPhotoChange} onError={onError} offline={!online} />
-      <UnitField value={form.values.buildingId} onChange={onUnitChange} units={units} suggested={unitSuggested} />
+      <UnitField value={form.values.buildingId} onChange={onUnitChange} units={units} suggested={unitSuggested} offline={!online} />
     </div>
   );
 }

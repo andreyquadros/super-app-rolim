@@ -104,7 +104,10 @@ export function afterSearch(state: LocatorState, found: Found | null, pin: LatLn
   if (canAutoMove(state.source) || !pin) {
     return { state: { source: "search", status: foundStatus(found), offer: null, pinStreet: found.streetKey }, pin: found.point };
   }
-  if (distanceMeters(pin, found.point) <= NEAR_METERS) return keep({ ...state, status: { kind: "matches" }, offer: null });
+  // A rua é a do próprio ponto (o endereço que o GPS ou o toque preencheu): levar o
+  // marcador para o meio dela só piora (ela digitou o número, por exemplo)
+  const onPinStreet = state.pinStreet !== null && state.pinStreet === found.streetKey;
+  if (onPinStreet || distanceMeters(pin, found.point) <= NEAR_METERS) return keep({ ...state, status: { kind: "matches" }, offer: null });
   const status = { kind: "kept", source: state.source, similarTo: found.similar ? found.street : null } as const;
   return keep({ ...state, status, offer: found });
 }
@@ -128,9 +131,22 @@ export function placedByGps(accuracy: number | null): LocatorState {
   return { source: "gps", status: { kind: "gps", accuracy }, offer: null, pinStreet: null };
 }
 
-/** O endereço do ponto do GPS preencheu campos: a linha pede para conferir. */
-export function filledByGps(state: LocatorState): LocatorState {
-  return state.status.kind === "gps" ? { ...state, status: { ...state.status, filled: true } } : state;
+/**
+ * O endereço do ponto do GPS preencheu campos: a linha pede para conferir.
+ * `streetKey`: a rua que entrou (o marcador está nela).
+ */
+export function filledByGps(state: LocatorState, streetKey: string | null = null): LocatorState {
+  const onStreet = pinOnStreet(state, streetKey);
+  return onStreet.status.kind === "gps" ? { ...onStreet, status: { ...onStreet.status, filled: true } } : onStreet;
+}
+
+/**
+ * O endereço do ponto (GPS ou toque) trouxe a rua: o marcador está nela. Uma
+ * busca dessa mesma rua depois (ela completou o número) não oferece levá-lo.
+ */
+export function pinOnStreet(state: LocatorState, streetKey: string | null): LocatorState {
+  if (streetKey === null || (state.source !== "gps" && state.source !== "manual")) return state;
+  return { ...state, pinStreet: streetKey };
 }
 
 /** Menos que isso é o mesmo ponto (~10 cm) */
