@@ -7,6 +7,7 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 import { firebaseConfig, isPushConfigured } from "./config/env";
+import { handlePushClick } from "./lib/pushClick";
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -32,7 +33,9 @@ self.addEventListener("message", (event) => {
 });
 
 // Com a mensagem "notification" + webpush.fcmOptions.link enviada pelas
-// Cloud Functions, o SDK exibe o aviso e abre o link ao tocar.
+// Cloud Functions, o SDK exibe o aviso e abre o link ao tocar. O ouvinte nosso
+// vem antes do dele: o SDK ignora link do outro endereço do app (lib/pushClick.ts).
 if (isPushConfigured) {
+  self.addEventListener("notificationclick", (event) => handlePushClick(event, self));
   getMessaging(initializeApp(firebaseConfig));
 }

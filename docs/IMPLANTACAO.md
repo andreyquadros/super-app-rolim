@@ -79,7 +79,8 @@ Particularidades da **primeira** publicação:
 1. Hosting → **Adicionar domínio personalizado** → `app.rolimdemoura.ro.gov.br`.
 2. Crie no DNS os registros que o Firebase mostrar (TXT de verificação e A/AAAA). O certificado HTTPS é emitido automaticamente.
 3. Authentication → Configurações → **Domínios autorizados** → adicione o novo domínio (necessário para o login com Google).
-4. Atualize `VITE_FIREBASE_AUTH_DOMAIN` para o domínio próprio e `APP_URL` em `functions/.env.<id>`, e publique de novo. Isso deixa o login com Google mais confiável no iPhone.
+4. Atualize `APP_URL` em `functions/.env.<id>` (links dos e-mails) e publique as Functions. Os links das notificações não mudam: cada aparelho abre no endereço em que instalou o app.
+5. Opcional, deixa o login com Google mais confiável no iPhone: **primeiro** inclua o domínio novo no cliente OAuth (Google Cloud → APIs e serviços → Credenciais → *Web client*), com a origem `https://<domínio>` e o URI de redirecionamento `https://<domínio>/__/auth/handler`. **Só depois** troque `VITE_FIREBASE_AUTH_DOMAIN` em `web/.env.production` e publique o site. Na ordem inversa, o Google recusa o login de todo mundo (`redirect_uri_mismatch`).
 
 ## 7. Primeiro administrador
 

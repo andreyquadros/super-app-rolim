@@ -3,7 +3,7 @@ import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
 import { db, messaging } from "../admin";
-import { appUrl } from "../config";
+import { pushUrl } from "../config";
 import { sendBroadcast } from "../push";
 
 /**
@@ -29,7 +29,7 @@ export const onNotificationQueued = onDocumentUpdated("notifications/{id}", asyn
     await sendBroadcast(messaging(), {
       title: String(after.title),
       body: String(after.body),
-      link: `${appUrl()}/comunicados`,
+      link: `${pushUrl()}/comunicados`,
     });
     await ref.update({
       status: "SENT",

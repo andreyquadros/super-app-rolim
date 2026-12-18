@@ -2,7 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { logger } from "firebase-functions";
 import { db, messaging } from "../admin";
-import { appUrl } from "../config";
+import { appUrl, pushUrl } from "../config";
 import { KIND_LABEL, STATUS_LABEL, requestLink, type RequestKind, type RequestStatus } from "../domain";
 import { buildRequestMail, queueMail } from "../mail";
 import { sendToUser } from "../push";
@@ -57,7 +57,7 @@ async function notifyCitizen(eventId: string, kind: RequestKind, id: string, req
       sendToUser(db(), messaging(), request.citizenId, {
         title: `${KIND_LABEL[kind]}: ${STATUS_LABEL[status]}`,
         body: `${request.protocol} — ${request.title}`,
-        link,
+        link: requestLink(pushUrl(), kind, id),
       }),
     );
   }
